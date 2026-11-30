@@ -53,98 +53,31 @@ export default function AdminLayoutShell({
     { href: "/admin/customers", label: "Customers", icon: Users },
   ];
 
-  const SidebarContent = (
-    <div className="flex h-full flex-col justify-between bg-slate-900 text-slate-200">
-      <div>
-        <div className="flex h-16 items-center justify-between border-b border-slate-800 px-5">
-          <Link href="/admin" className="flex items-center gap-2.5 text-white">
-            <img
-              src="/logo.svg"
-              alt="TokoSedia"
-              className="h-8 w-8 rounded-lg"
-            />
-            <span className="text-base font-bold tracking-tight">
-              TokoSedia Admin
-            </span>
-          </Link>
-          <button
-            type="button"
-            onClick={() => setSidebarOpen(false)}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 lg:hidden"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <nav className="space-y-1 p-3">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = pathname === item.href;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setSidebarOpen(false)}
-                className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
-                  active
-                    ? "bg-teal-600 text-white shadow-sm"
-                    : "text-slate-300 hover:bg-slate-800 hover:text-white"
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
-      </div>
-
-      <div className="space-y-2 border-t border-slate-800 p-3">
-        <Link
-          href="/"
-          className="flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-400 hover:bg-slate-800 hover:text-white"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Kembali ke Storefront
-        </Link>
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="flex w-full items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-medium text-red-400 hover:bg-red-950/50 cursor-pointer"
-        >
-          <LogOut className="h-4 w-4" />
-          Logout
-        </button>
-      </div>
-    </div>
-  );
-
   return (
-    <div className="flex min-h-screen bg-slate-100">
-      <aside className="hidden w-64 shrink-0 lg:block">{SidebarContent}</aside>
+    <div className="drawer lg:drawer-open min-h-screen bg-base-200">
+      <input
+        id="admin-drawer"
+        type="checkbox"
+        className="drawer-toggle"
+        checked={sidebarOpen}
+        onChange={(e) => setSidebarOpen(e.target.checked)}
+      />
 
-      {sidebarOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="w-64">{SidebarContent}</div>
-          <div
-            className="flex-1 bg-black/40"
-            onClick={() => setSidebarOpen(false)}
-          />
-        </div>
-      )}
-
-      <div className="flex flex-1 flex-col overflow-x-hidden">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6">
-          <button
-            type="button"
-            onClick={() => setSidebarOpen(true)}
-            className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
-          >
-            <Menu className="h-5 w-5" />
-          </button>
-          <div className="ml-auto flex items-center gap-3">
+      <div className="drawer-content flex flex-col overflow-x-hidden">
+        <header className="navbar sticky top-0 z-30 border-b border-base-300 bg-base-100 px-4 sm:px-6">
+          <div className="flex-none lg:hidden">
+            <label
+              htmlFor="admin-drawer"
+              aria-label="open sidebar"
+              className="btn btn-ghost btn-square btn-sm"
+            >
+              <Menu className="h-5 w-5" />
+            </label>
+          </div>
+          <div className="flex-1" />
+          <div className="flex-none">
             {username && (
-              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
+              <span className="badge badge-soft badge-primary font-semibold">
                 Admin: {username}
               </span>
             )}
@@ -154,6 +87,78 @@ export default function AdminLayoutShell({
         <main className="flex-1 p-4 sm:p-6 lg:p-8">
           <div className="mx-auto max-w-7xl">{children}</div>
         </main>
+      </div>
+
+      <div className="drawer-side z-50">
+        <label
+          htmlFor="admin-drawer"
+          aria-label="close sidebar"
+          className="drawer-overlay"
+        />
+        <aside className="flex min-h-full w-64 flex-col justify-between bg-neutral text-neutral-content">
+          <div>
+            <div className="flex h-16 items-center justify-between border-b border-neutral-content/10 px-5">
+              <Link href="/admin" className="flex items-center gap-2.5">
+                <img
+                  src="/logo.svg"
+                  alt="TokoSedia"
+                  className="h-8 w-8 rounded-lg"
+                />
+                <span className="text-base font-bold tracking-tight">
+                  TokoSedia Admin
+                </span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(false)}
+                className="btn btn-ghost btn-square btn-xs lg:hidden"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <ul className="menu w-full gap-1 p-3">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = pathname === item.href;
+                return (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      onClick={() => setSidebarOpen(false)}
+                      className={
+                        active
+                          ? "bg-primary font-semibold text-primary-content shadow-sm"
+                          : "text-neutral-content/80 hover:bg-neutral-content/10 hover:text-neutral-content"
+                      }
+                    >
+                      <Icon className="h-4 w-4" />
+                      {item.label}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          <div className="space-y-1 border-t border-neutral-content/10 p-3">
+            <Link
+              href="/"
+              className="btn btn-ghost btn-sm w-full justify-start text-neutral-content/75 hover:text-neutral-content"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Kembali ke Storefront
+            </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="btn btn-ghost btn-sm w-full justify-start text-error hover:bg-error/15"
+            >
+              <LogOut className="h-4 w-4" />
+              Logout
+            </button>
+          </div>
+        </aside>
       </div>
     </div>
   );

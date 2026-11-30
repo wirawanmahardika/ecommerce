@@ -69,7 +69,7 @@ bun db:seed
 bun dev
 ```
 
-Buka [http://localhost:3000](http://localhost:3000) di browser.
+Buka [http://localhost:4000](http://localhost:4000) di browser.
 
 ---
 
@@ -86,8 +86,8 @@ Buka [http://localhost:3000](http://localhost:3000) di browser.
 
 | Script            | Perintah                          | Keterangan                              |
 | ----------------- | --------------------------------- | --------------------------------------- |
-| `bun dev`         | `bun --bun next dev`              | Menjalankan server development          |
-| `bun build`       | `bun --bun next build`            | Build aplikasi untuk production         |
+| `bun dev`         | `bun --bun next dev -p 4000`      | Menjalankan server development          |
+| `bun run build`   | `bun --bun next build`            | Build aplikasi untuk production         |
 | `bun start`       | `bun --bun next start`            | Menjalankan hasil build production      |
 | `bun lint`        | `eslint`                          | Menjalankan linter                      |
 | `bun db:push`     | `bun --bun drizzle-kit push`      | Sinkronisasi schema langsung ke DB      |

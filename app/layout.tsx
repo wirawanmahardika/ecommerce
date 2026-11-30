@@ -31,10 +31,11 @@ export default function RootLayout({
 }>) {
   return (
     <html
-      lang="en"
-      className={`${plusJakartaSans.variable} h-full antialiased`}
+      lang="id"
+      data-theme="tokosedia"
+      className={`h-full antialiased ${plusJakartaSans.variable}`}
     >
-      <body className="min-h-full flex flex-col bg-white font-sans text-gray-900">
+      <body className="min-h-full flex flex-col bg-base-100 font-sans text-base-content">
         {children}
       </body>
     </html>

@@ -104,31 +104,30 @@ export default function CartPage() {
   const cartCount = items.reduce((sum, i) => sum + i.quantity, 0);
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50">
+    <div className="flex min-h-screen flex-col bg-base-200">
       <Navbar cartCountOverride={cartCount} />
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
-        <h1 className="mb-8 text-2xl font-bold text-slate-900 sm:text-3xl">
+        <h1 className="mb-8 text-2xl font-bold sm:text-3xl">
           Keranjang Belanja
         </h1>
 
         {loading ? (
-          <div className="h-64 animate-pulse rounded-2xl bg-white" />
+          <div className="skeleton h-64 w-full rounded-box" />
         ) : items.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white py-16 text-center">
-            <ShoppingBag className="mb-3 h-12 w-12 text-slate-300" />
-            <p className="text-lg font-semibold text-slate-700">
-              Keranjang Anda masih kosong
-            </p>
-            <p className="mt-1 text-sm text-slate-500">
-              Yuk temukan produk fashion favoritmu di katalog!
-            </p>
-            <Link
-              href="/toko"
-              className="mt-5 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800"
-            >
-              Belanja Sekarang
-            </Link>
+          <div className="card card-border border-dashed bg-base-100 py-16 text-center">
+            <div className="card-body items-center">
+              <ShoppingBag className="mb-2 h-12 w-12 text-base-content/30" />
+              <p className="text-lg font-semibold">
+                Keranjang Anda masih kosong
+              </p>
+              <p className="text-sm text-base-content/60">
+                Yuk temukan produk fashion favoritmu di katalog!
+              </p>
+              <Link href="/toko" className="btn btn-primary mt-4">
+                Belanja Sekarang
+              </Link>
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
@@ -136,120 +135,130 @@ export default function CartPage() {
               {items.map((item) => (
                 <div
                   key={item.id}
-                  className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
+                  className="card card-border bg-base-100 shadow-sm"
                 >
-                  <img
-                    src={item.imageUrl || "/img/shoes1.png"}
-                    alt={item.name}
-                    className="h-20 w-20 rounded-xl bg-slate-50 object-contain p-2 sm:h-24 sm:w-24"
-                  />
-                  <div className="flex flex-1 flex-col gap-1">
-                    <h3 className="font-semibold text-slate-900">
-                      {item.name}
-                    </h3>
-                    <p className="text-sm font-bold text-teal-700">
-                      {formatCurrency(item.price)}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      Stok tersedia: {item.stock}
-                    </p>
-                  </div>
+                  <div className="card-body flex-row items-center gap-4 p-4 sm:p-5">
+                    <img
+                      src={item.imageUrl || "/img/shoes1.png"}
+                      alt={item.name}
+                      className="h-20 w-20 rounded-box bg-base-200 object-contain p-2 sm:h-24 sm:w-24"
+                    />
+                    <div className="flex flex-1 flex-col gap-1">
+                      <h3 className="font-semibold">{item.name}</h3>
+                      <p className="text-sm font-bold text-primary">
+                        {formatCurrency(item.price)}
+                      </p>
+                      <p className="text-xs text-base-content/60">
+                        Stok tersedia: {item.stock}
+                      </p>
+                    </div>
 
-                  <div className="flex flex-col items-end gap-3">
-                    <div className="flex items-center rounded-xl border border-slate-200">
+                    <div className="flex flex-col items-end gap-3">
+                      <div className="join border border-base-300">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateQty(item.productId, item.quantity - 1)
+                          }
+                          className="btn btn-ghost btn-xs join-item px-2.5"
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </button>
+                        <span className="join-item flex w-8 items-center justify-center text-sm font-semibold">
+                          {item.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateQty(item.productId, item.quantity + 1)
+                          }
+                          className="btn btn-ghost btn-xs join-item px-2.5"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                       <button
                         type="button"
-                        onClick={() =>
-                          updateQty(item.productId, item.quantity - 1)
-                        }
-                        className="p-2 text-slate-600 hover:bg-slate-100 cursor-pointer"
+                        onClick={() => removeItem(item.productId)}
+                        className="btn btn-ghost btn-xs text-error"
                       >
-                        <Minus className="h-3.5 w-3.5" />
-                      </button>
-                      <span className="w-8 text-center text-sm font-semibold">
-                        {item.quantity}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateQty(item.productId, item.quantity + 1)
-                        }
-                        className="p-2 text-slate-600 hover:bg-slate-100 cursor-pointer"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Hapus
                       </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => removeItem(item.productId)}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:underline cursor-pointer"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Hapus
-                    </button>
                   </div>
                 </div>
               ))}
             </div>
 
-            <div className="h-fit space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h2 className="text-lg font-bold text-slate-900">
-                Ringkasan Pesanan
-              </h2>
+            <div className="card card-border h-fit bg-base-100 shadow-sm">
+              <div className="card-body space-y-4 p-6">
+                <h2 className="card-title text-lg">Ringkasan Pesanan</h2>
 
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between text-slate-600">
-                  <span>Subtotal</span>
-                  <span>{formatCurrency(subtotal)}</span>
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between text-base-content/70">
+                    <span>Subtotal</span>
+                    <span>{formatCurrency(subtotal)}</span>
+                  </div>
+                  <div className="flex justify-between text-base-content/70">
+                    <span>Ongkos Kirim</span>
+                    <span>{formatCurrency(shippingFee)}</span>
+                  </div>
+                  <div className="divider my-1" />
+                  <div className="flex justify-between text-base font-bold">
+                    <span>Total</span>
+                    <span>{formatCurrency(total)}</span>
+                  </div>
                 </div>
-                <div className="flex justify-between text-slate-600">
-                  <span>Ongkos Kirim</span>
-                  <span>{formatCurrency(shippingFee)}</span>
-                </div>
-                <div className="border-t border-slate-200 pt-2 flex justify-between text-base font-bold text-slate-900">
-                  <span>Total</span>
-                  <span>{formatCurrency(total)}</span>
-                </div>
-              </div>
 
-              <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
-                Saldo Wallet Anda:{" "}
-                <span
-                  className={`font-bold ${
-                    balance < total ? "text-red-600" : "text-teal-700"
-                  }`}
+                <div className="alert alert-soft text-xs">
+                  <span>
+                    Saldo Wallet Anda:{" "}
+                    <strong
+                      className={
+                        balance < total ? "text-error" : "text-primary"
+                      }
+                    >
+                      {formatCurrency(balance)}
+                    </strong>
+                  </span>
+                </div>
+
+                <fieldset className="fieldset">
+                  <legend className="fieldset-legend text-xs uppercase tracking-wider">
+                    Alamat Pengiriman
+                  </legend>
+                  <textarea
+                    rows={3}
+                    value={shippingAddress}
+                    onChange={(e) => setShippingAddress(e.target.value)}
+                    placeholder="Jl. Merdeka No. 10, Jakarta..."
+                    className="textarea textarea-bordered w-full"
+                  />
+                </fieldset>
+
+                {errorMsg && (
+                  <div className="alert alert-error alert-soft text-xs font-medium">
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={checkingOut}
+                  onClick={handleCheckout}
+                  className="btn btn-primary btn-block"
                 >
-                  {formatCurrency(balance)}
-                </span>
+                  {checkingOut ? (
+                    <>
+                      <span className="loading loading-spinner loading-xs" />
+                      Memproses Checkout...
+                    </>
+                  ) : (
+                    "Bayar dengan Wallet"
+                  )}
+                </button>
               </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-600">
-                  Alamat Pengiriman
-                </label>
-                <textarea
-                  rows={3}
-                  value={shippingAddress}
-                  onChange={(e) => setShippingAddress(e.target.value)}
-                  placeholder="Jl. Merdeka No. 10, Jakarta..."
-                  className="w-full rounded-xl border border-slate-200 p-3 text-sm focus:border-teal-600 focus:outline-none"
-                />
-              </div>
-
-              {errorMsg && (
-                <div className="rounded-xl bg-red-50 p-3 text-xs font-medium text-red-700">
-                  {errorMsg}
-                </div>
-              )}
-
-              <button
-                type="button"
-                disabled={checkingOut}
-                onClick={handleCheckout}
-                className="w-full rounded-xl bg-teal-700 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-800 cursor-pointer disabled:opacity-50"
-              >
-                {checkingOut ? "Memproses Checkout..." : "Bayar Sekarang"}
-              </button>
             </div>
           </div>
         )}

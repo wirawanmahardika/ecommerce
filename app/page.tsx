@@ -28,28 +28,28 @@ export default function HomePage() {
     fetch("/api/brands")
       .then((r) => r.json())
       .then((j) => setBrands(j.data ?? []))
-      .catch(() => { });
+      .catch(() => {});
 
     fetch("/api/categories")
       .then((r) => r.json())
       .then((j) => setCategories(j.data ?? []))
-      .catch(() => { });
+      .catch(() => {});
 
     fetch("/api/products?featured=true")
       .then((r) => r.json())
       .then((j) => setFeatured(j.data ?? []))
-      .catch(() => { });
+      .catch(() => {});
   }, []);
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50">
+    <div className="flex min-h-screen flex-col bg-base-200">
       <Navbar />
 
       {/* Hero Section */}
-      <section className="relative overflow-hidden bg-linear-to-br from-slate-900 via-teal-950 to-slate-900 text-white">
-        <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 py-16 sm:px-6 lg:grid-cols-2 lg:px-8 lg:py-24">
-          <div className="space-y-6">
-            <div className="inline-flex items-center gap-2 rounded-full border border-teal-400/30 bg-teal-500/10 px-3.5 py-1 text-xs font-semibold text-teal-300">
+      <section className="hero relative overflow-hidden bg-linear-to-br from-neutral via-teal-950 to-neutral text-neutral-content">
+        <div className="hero-content mx-auto w-full max-w-7xl flex-col-reverse gap-10 px-4 py-16 sm:px-6 lg:flex-row lg:justify-between lg:px-8 lg:py-24">
+          <div className="max-w-xl space-y-6">
+            <div className="badge badge-soft badge-accent gap-2 px-3.5 py-3 text-xs font-semibold">
               <Sparkles className="h-3.5 w-3.5" />
               Koleksi Fashion Terbaru 2026
             </div>
@@ -59,21 +59,18 @@ export default function HomePage() {
                 Fashion Impianmu
               </span>
             </h1>
-            <p className="max-w-xl text-base leading-relaxed text-slate-300 sm:text-lg">
+            <p className="text-base leading-relaxed text-neutral-content/75 sm:text-lg">
               Belanja sneakers, pakaian, dan aksesoris original dari brand
               terbaik dunia dengan checkout instan menggunakan TokoSedia Wallet.
             </p>
             <div className="flex flex-wrap gap-3 pt-2">
-              <Link
-                href="/toko"
-                className="inline-flex items-center gap-2 rounded-xl bg-teal-500 px-6 py-3 text-sm font-semibold text-slate-950 shadow-lg transition hover:bg-teal-400"
-              >
+              <Link href="/toko" className="btn btn-primary btn-lg gap-2 shadow-lg">
                 Jelajahi Katalog
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
                 href="/profile"
-                className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-6 py-3 text-sm font-semibold text-white transition hover:bg-white/10"
+                className="btn btn-outline btn-lg border-neutral-content/25 text-neutral-content hover:bg-neutral-content/10"
               >
                 Cek Wallet & Pesanan
               </Link>
@@ -81,7 +78,7 @@ export default function HomePage() {
           </div>
 
           <div className="relative flex items-center justify-center">
-            <div className="absolute h-72 w-72 rounded-full bg-teal-500/20 blur-3xl" />
+            <div className="absolute h-72 w-72 rounded-full bg-primary/25 blur-3xl" />
             <img
               src="/img/bg-image-home.png"
               alt="TokoSedia Fashion"
@@ -92,45 +89,40 @@ export default function HomePage() {
       </section>
 
       {/* Value Props */}
-      <section className="border-b border-slate-200 bg-white">
-        <div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-8 sm:grid-cols-3 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-4">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
-              <Truck className="h-5 w-5" />
+      <section className="border-b border-base-300 bg-base-100">
+        <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:px-8">
+          <div className="stats stats-vertical w-full lg:stats-horizontal">
+            <div className="stat px-4 py-4">
+              <div className="stat-figure text-primary">
+                <div className="flex h-11 w-11 items-center justify-center rounded-box bg-primary/10">
+                  <Truck className="h-5 w-5" />
+                </div>
+              </div>
+              <div className="stat-title text-xs">Ongkos Kirim Flat</div>
+              <div className="stat-value text-base font-bold">Rp 15.000</div>
+              <div className="stat-desc">Cepat, aman, dan terlacak real-time</div>
             </div>
-            <div>
-              <h3 className="text-sm font-semibold text-slate-900">
-                Pengiriman Flat Rp 15.000
-              </h3>
-              <p className="text-xs text-slate-500">
-                Cepat, aman, dan terlacak real-time
-              </p>
+
+            <div className="stat px-4 py-4">
+              <div className="stat-figure text-accent">
+                <div className="flex h-11 w-11 items-center justify-center rounded-box bg-accent/15">
+                  <Wallet className="h-5 w-5" />
+                </div>
+              </div>
+              <div className="stat-title text-xs">TokoSedia Wallet</div>
+              <div className="stat-value text-base font-bold">Instan</div>
+              <div className="stat-desc">Top up mudah & transaksi transparan</div>
             </div>
-          </div>
-          <div className="flex items-center gap-4">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
-              <Wallet className="h-5 w-5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-semibold text-slate-900">
-                Pembayaran Wallet Instan
-              </h3>
-              <p className="text-xs text-slate-500">
-                Top up mudah dan transaksi transparan
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-4">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-semibold text-slate-900">
-                100% Produk Original
-              </h3>
-              <p className="text-xs text-slate-500">
-                Garansi keaslian dari brand resmi
-              </p>
+
+            <div className="stat px-4 py-4">
+              <div className="stat-figure text-success">
+                <div className="flex h-11 w-11 items-center justify-center rounded-box bg-success/10">
+                  <ShieldCheck className="h-5 w-5" />
+                </div>
+              </div>
+              <div className="stat-title text-xs">Keaslian Terjamin</div>
+              <div className="stat-value text-base font-bold">100% Original</div>
+              <div className="stat-desc">Garansi resmi dari brand ternama</div>
             </div>
           </div>
         </div>
@@ -141,17 +133,14 @@ export default function HomePage() {
         <section className="mx-auto w-full max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
           <div className="mb-8 flex items-end justify-between">
             <div>
-              <h2 className="text-2xl font-bold text-slate-900">
+              <h2 className="text-2xl font-bold text-base-content">
                 Kategori Pilihan
               </h2>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-base-content/60">
                 Temukan produk sesuai gaya yang kamu cari
               </p>
             </div>
-            <Link
-              href="/toko"
-              className="text-sm font-semibold text-teal-700 hover:underline"
-            >
+            <Link href="/toko" className="link link-primary text-sm font-semibold">
               Lihat Semua &rarr;
             </Link>
           </div>
@@ -160,16 +149,18 @@ export default function HomePage() {
               <Link
                 key={cat.id}
                 href={`/toko?categoryId=${cat.id}`}
-                className="group flex flex-col items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-teal-600 hover:shadow-md"
+                className="card card-border group bg-base-100 shadow-sm transition hover:-translate-y-0.5 hover:border-primary hover:shadow-md"
               >
-                <img
-                  src={cat.imageUrl || "/img/shoes1.png"}
-                  alt={cat.name}
-                  className="h-20 w-20 object-contain transition-transform group-hover:scale-110"
-                />
-                <span className="text-sm font-semibold text-slate-900 capitalize">
-                  {cat.name}
-                </span>
+                <div className="card-body items-center justify-center gap-3 p-6 text-center">
+                  <img
+                    src={cat.imageUrl || "/img/shoes1.png"}
+                    alt={cat.name}
+                    className="h-20 w-20 object-contain transition-transform group-hover:scale-110"
+                  />
+                  <span className="text-sm font-semibold capitalize">
+                    {cat.name}
+                  </span>
+                </div>
               </Link>
             ))}
           </div>
@@ -181,17 +172,14 @@ export default function HomePage() {
         <section className="mx-auto w-full max-w-7xl px-4 pb-16 sm:px-6 lg:px-8">
           <div className="mb-8 flex items-end justify-between">
             <div>
-              <h2 className="text-2xl font-bold text-slate-900">
+              <h2 className="text-2xl font-bold text-base-content">
                 Produk Unggulan
               </h2>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-base-content/60">
                 Item paling diminati minggu ini
               </p>
             </div>
-            <Link
-              href="/toko"
-              className="text-sm font-semibold text-teal-700 hover:underline"
-            >
+            <Link href="/toko" className="link link-primary text-sm font-semibold">
               Semua Produk &rarr;
             </Link>
           </div>
@@ -205,9 +193,9 @@ export default function HomePage() {
 
       {/* Brands */}
       {brands.length > 0 && (
-        <section className="border-t border-slate-200 bg-white py-12">
+        <section className="border-t border-base-300 bg-base-100 py-12">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <p className="mb-8 text-center text-xs font-semibold uppercase tracking-widest text-slate-400">
+            <p className="mb-8 text-center text-xs font-semibold uppercase tracking-widest text-base-content/50">
               Dipercaya oleh Brand Ternama
             </p>
             <div className="grid grid-cols-2 items-center justify-items-center gap-8 sm:grid-cols-3 md:grid-cols-5">

@@ -2,10 +2,10 @@ import Link from "next/link";
 
 export default function Footer() {
   return (
-    <footer className="mt-auto border-t border-slate-200 bg-slate-950 text-slate-300">
-      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-4 py-12 sm:px-6 md:grid-cols-3 lg:px-8">
-        <div className="space-y-3">
-          <div className="flex items-center gap-2 text-white">
+    <footer className="mt-auto bg-neutral text-neutral-content">
+      <div className="footer sm:footer-horizontal mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+        <aside className="max-w-xs space-y-2">
+          <div className="flex items-center gap-2.5">
             <img
               src="/logo.svg"
               alt="TokoSedia"
@@ -13,49 +13,42 @@ export default function Footer() {
             />
             <span className="text-lg font-bold">TokoSedia</span>
           </div>
-          <p className="text-sm leading-relaxed text-slate-400">
+          <p className="text-sm leading-relaxed text-neutral-content/70">
             Destinasi fashion modern dengan koleksi pilihan dari brand ternama,
             pembayaran wallet instan, dan pengiriman cepat ke seluruh Indonesia.
           </p>
-        </div>
+        </aside>
 
-        <div className="space-y-3">
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-white">
-            Navigasi
-          </h3>
-          <ul className="space-y-2 text-sm text-slate-400">
-            <li>
-              <Link href="/" className="hover:text-white">
-                Home
-              </Link>
-            </li>
-            <li>
-              <Link href="/toko" className="hover:text-white">
-                Katalog Produk
-              </Link>
-            </li>
-            <li>
-              <Link href="/cart" className="hover:text-white">
-                Keranjang Belanja
-              </Link>
-            </li>
-            <li>
-              <Link href="/profile" className="hover:text-white">
-                Profil & Riwayat
-              </Link>
-            </li>
-          </ul>
-        </div>
+        <nav>
+          <h6 className="footer-title text-neutral-content">Navigasi</h6>
+          <Link href="/" className="link link-hover text-neutral-content/75">
+            Home
+          </Link>
+          <Link href="/toko" className="link link-hover text-neutral-content/75">
+            Katalog Produk
+          </Link>
+          <Link href="/cart" className="link link-hover text-neutral-content/75">
+            Keranjang Belanja
+          </Link>
+          <Link
+            href="/profile"
+            className="link link-hover text-neutral-content/75"
+          >
+            Profil & Riwayat
+          </Link>
+        </nav>
 
-        <div className="space-y-3">
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-white">
-            Hubungi Kami
-          </h3>
-          <p className="text-sm text-slate-400">support@tokosedia.com</p>
-          <p className="text-sm text-slate-400">+62 812-3456-7890</p>
-        </div>
+        <nav>
+          <h6 className="footer-title text-neutral-content">Hubungi Kami</h6>
+          <span className="text-sm text-neutral-content/75">
+            support@tokosedia.com
+          </span>
+          <span className="text-sm text-neutral-content/75">
+            +62 812-3456-7890
+          </span>
+        </nav>
       </div>
-      <div className="border-t border-slate-800 py-4 text-center text-xs text-slate-500">
+      <div className="border-t border-neutral-content/10 py-4 text-center text-xs text-neutral-content/60">
         &copy; 2026 TokoSedia. All rights reserved.
       </div>
     </footer>

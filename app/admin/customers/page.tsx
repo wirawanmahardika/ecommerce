@@ -65,53 +65,51 @@ export default function AdminCustomersPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Kelola Customer</h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <h1 className="text-2xl font-bold">Kelola Customer</h1>
+        <p className="mt-1 text-sm text-base-content/60">
           Lihat daftar pengguna, atur role, dan kelola saldo wallet.
         </p>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
-              <th className="px-5 py-3.5">Nama</th>
-              <th className="px-5 py-3.5">Email</th>
-              <th className="px-5 py-3.5">Role</th>
-              <th className="px-5 py-3.5">Saldo Wallet</th>
-              <th className="px-5 py-3.5 text-right">Aksi</th>
+      <div className="card card-border overflow-x-auto bg-base-100 shadow-sm">
+        <table className="table">
+          <thead className="bg-base-200">
+            <tr>
+              <th>Nama</th>
+              <th>Email</th>
+              <th>Role</th>
+              <th>Saldo Wallet</th>
+              <th className="text-right">Aksi</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {customers.map((c) => (
-              <tr key={c.id} className="hover:bg-slate-50/70">
-                <td className="px-5 py-4">
-                  <p className="font-semibold text-slate-900">{c.fullname}</p>
-                  <p className="text-xs text-slate-500">@{c.username}</p>
+              <tr key={c.id} className="hover:bg-base-200/50">
+                <td>
+                  <p className="font-semibold">{c.fullname}</p>
+                  <p className="text-xs text-base-content/60">@{c.username}</p>
                 </td>
-                <td className="px-5 py-4 text-slate-600">{c.email}</td>
-                <td className="px-5 py-4">
+                <td className="text-base-content/70">{c.email}</td>
+                <td>
                   <button
                     type="button"
                     onClick={() => handleToggleRole(c)}
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize cursor-pointer ${
-                      c.role === "admin"
-                        ? "bg-slate-900 text-white"
-                        : "bg-slate-100 text-slate-700"
+                    className={`badge badge-sm cursor-pointer font-semibold capitalize ${
+                      c.role === "admin" ? "badge-neutral" : "badge-ghost"
                     }`}
                   >
                     {c.role}
                   </button>
                 </td>
-                <td className="px-5 py-4 font-semibold text-teal-700">
+                <td className="font-semibold text-primary">
                   {formatCurrency(c.balance ?? 0)}
                 </td>
-                <td className="px-5 py-4 text-right">
+                <td className="text-right">
                   <div className="inline-flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => handleEditBalance(c)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+                      className="btn btn-outline btn-xs gap-1 border-base-300"
                     >
                       <Wallet className="h-3.5 w-3.5" />
                       Ubah Saldo
@@ -119,9 +117,9 @@ export default function AdminCustomersPage() {
                     <button
                       type="button"
                       onClick={() => handleDelete(c.id)}
-                      className="rounded-lg border border-red-200 p-1.5 text-red-600 hover:bg-red-50 cursor-pointer"
+                      className="btn btn-outline btn-error btn-square btn-xs"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </td>

@@ -53,76 +53,83 @@ export default function ProductCard({
   };
 
   return (
-    <div className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
-      <div className="relative flex h-52 items-center justify-center overflow-hidden bg-slate-50 p-6">
+    <div className="card card-border group bg-base-100 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+      <figure className="relative h-52 bg-base-200 p-6">
         <img
           src={product.imageUrl || "/img/shoes1.png"}
           alt={product.name}
           className="max-h-40 w-auto object-contain transition-transform duration-300 group-hover:scale-105"
         />
         {product.stock <= 0 && (
-          <span className="absolute left-3 top-3 rounded-full bg-red-600 px-2.5 py-0.5 text-xs font-semibold text-white">
+          <span className="badge badge-error badge-sm absolute left-3 top-3 font-semibold">
             Habis
           </span>
         )}
         {product.brandName && (
-          <span className="absolute right-3 top-3 rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-medium text-slate-700 shadow-sm backdrop-blur-sm">
+          <span className="badge badge-ghost badge-sm absolute right-3 top-3 bg-base-100/90 font-medium shadow-xs backdrop-blur-xs">
             {product.brandName}
           </span>
         )}
-      </div>
+      </figure>
 
-      <div className="flex flex-1 flex-col p-4">
-        <div className="mb-1 flex items-center justify-between gap-2">
-          <span className="text-xs font-medium uppercase tracking-wider text-teal-700">
+      <div className="card-body gap-2 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-primary">
             {product.categoryName || "Fashion"}
           </span>
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-600">
-            <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+          <span className="badge badge-soft badge-warning badge-xs gap-1 font-semibold">
+            <Star className="h-3 w-3 fill-current" />
             {product.rating ?? "5.0"}
           </span>
         </div>
 
-        <h3 className="line-clamp-1 text-base font-semibold text-slate-900">
+        <h3 className="card-title line-clamp-1 text-base font-semibold">
           {product.name}
         </h3>
 
         {product.description && (
-          <p className="mt-1 line-clamp-2 text-xs text-slate-500">
+          <p className="line-clamp-2 text-xs text-base-content/60">
             {product.description}
           </p>
         )}
 
-        <div className="mt-auto pt-4">
+        <div className="mt-auto pt-3">
           <div className="mb-3 flex items-baseline justify-between">
-            <span className="text-lg font-bold text-slate-900">
+            <span className="text-lg font-bold text-base-content">
               {formatCurrency(product.price)}
             </span>
-            <span className="text-xs text-slate-500">Stok: {product.stock}</span>
+            <span className="text-xs text-base-content/60">
+              Stok: {product.stock}
+            </span>
           </div>
 
-          <button
-            type="button"
-            disabled={adding || product.stock <= 0}
-            onClick={handleAddToCart}
-            className={`flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
-              added
-                ? "bg-emerald-600 text-white"
-                : "bg-slate-900 text-white hover:bg-teal-700"
-            }`}
-          >
-            {added ? (
-              <>
-                <Check className="h-4 w-4" />
-                Ditambahkan
-              </>
-            ) : (
-              <>
-                <ShoppingCart className="h-4 w-4" />
-                {adding ? "Menambahkan..." : "Tambah ke Keranjang"}
-              </>
-            )}
-          </button>
+          <div className="card-actions">
+            <button
+              type="button"
+              disabled={adding || product.stock <= 0}
+              onClick={handleAddToCart}
+              className={`btn btn-block ${
+                added ? "btn-success" : "btn-neutral hover:btn-primary"
+              }`}
+            >
+              {adding ? (
+                <>
+                  <span className="loading loading-spinner loading-xs" />
+                  Menambahkan...
+                </>
+              ) : added ? (
+                <>
+                  <Check className="h-4 w-4" />
+                  Ditambahkan
+                </>
+              ) : (
+                <>
+                  <ShoppingCart className="h-4 w-4" />
+                  Tambah ke Keranjang
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </div>
     </div>

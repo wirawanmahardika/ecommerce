@@ -72,74 +72,83 @@ export default function Navbar({
   ];
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        <Link href="/" className="flex items-center gap-2.5">
-          <img
-            src="/logo.svg"
-            alt="TokoSedia"
-            className="h-9 w-9 rounded-xl shadow-sm"
-          />
-          <span className="text-xl font-bold tracking-tight text-slate-900">
-            Toko<span className="text-teal-700">Sedia</span>
-          </span>
-        </Link>
+    <header className="sticky top-0 z-40 border-b border-base-300 bg-base-100/90 backdrop-blur-md">
+      <div className="navbar mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="navbar-start">
+          <Link href="/" className="flex items-center gap-2.5">
+            <img
+              src="/logo.svg"
+              alt="TokoSedia"
+              className="h-9 w-9 rounded-box shadow-sm"
+            />
+            <span className="text-xl font-bold tracking-tight text-base-content">
+              Toko<span className="text-primary">Sedia</span>
+            </span>
+          </Link>
+        </div>
 
-        <nav className="hidden items-center gap-1 md:flex">
-          {navLinks.map((link) => {
-            const active = pathname === link.href;
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                className={`rounded-lg px-3.5 py-2 text-sm font-medium transition-colors ${
-                  active
-                    ? "bg-teal-50 text-teal-700"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                }`}
-              >
-                {link.label}
-              </Link>
-            );
-          })}
-          {user?.role === "admin" && (
-            <Link
-              href="/admin"
-              className="ml-1 inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-medium text-white transition hover:bg-slate-800"
-            >
-              <LayoutDashboard className="h-4 w-4" />
-              Admin
-            </Link>
-          )}
-        </nav>
+        <div className="navbar-center hidden md:flex">
+          <ul className="menu menu-horizontal gap-1 px-1">
+            {navLinks.map((link) => {
+              const active = pathname === link.href;
+              return (
+                <li key={link.href}>
+                  <Link
+                    href={link.href}
+                    className={
+                      active
+                        ? "menu-active font-semibold"
+                        : "font-medium text-base-content/80"
+                    }
+                  >
+                    {link.label}
+                  </Link>
+                </li>
+              );
+            })}
+            {user?.role === "admin" && (
+              <li>
+                <Link
+                  href="/admin"
+                  className="bg-neutral font-medium text-neutral-content hover:bg-neutral/90"
+                >
+                  <LayoutDashboard className="h-4 w-4" />
+                  Admin
+                </Link>
+              </li>
+            )}
+          </ul>
+        </div>
 
-        <div className="flex items-center gap-2">
+        <div className="navbar-end gap-2">
           <Link
             href="/cart"
-            className="relative rounded-xl p-2 text-slate-700 transition hover:bg-slate-100"
+            className="btn btn-ghost btn-circle"
             aria-label="Keranjang"
           >
-            <ShoppingCart className="h-5 w-5" />
-            {displayCartCount > 0 && (
-              <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-teal-700 px-1 text-[11px] font-bold text-white">
-                {displayCartCount}
-              </span>
-            )}
+            <div className="indicator">
+              <ShoppingCart className="h-5 w-5" />
+              {displayCartCount > 0 && (
+                <span className="badge badge-primary badge-xs indicator-item font-bold">
+                  {displayCartCount}
+                </span>
+              )}
+            </div>
           </Link>
 
           {user ? (
             <div className="hidden items-center gap-2 sm:flex">
               <Link
                 href="/profile"
-                className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-800 transition hover:bg-slate-100"
+                className="btn btn-outline btn-sm border-base-300 bg-base-200 font-medium"
               >
-                <User className="h-4 w-4 text-teal-700" />
+                <User className="h-4 w-4 text-primary" />
                 <span>{user.username}</span>
               </Link>
               <button
                 type="button"
                 onClick={handleLogout}
-                className="rounded-xl p-2 text-slate-500 transition hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                className="btn btn-ghost btn-square btn-sm text-error hover:bg-error/10"
                 title="Logout"
               >
                 <LogOut className="h-4 w-4" />
@@ -147,16 +156,10 @@ export default function Navbar({
             </div>
           ) : (
             <div className="hidden items-center gap-2 sm:flex">
-              <Link
-                href="/login"
-                className="rounded-xl px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
-              >
+              <Link href="/login" className="btn btn-ghost btn-sm">
                 Masuk
               </Link>
-              <Link
-                href="/signup"
-                className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-800"
-              >
+              <Link href="/signup" className="btn btn-primary btn-sm">
                 Daftar
               </Link>
             </div>
@@ -165,7 +168,7 @@ export default function Navbar({
           <button
             type="button"
             onClick={() => setMobileOpen(!mobileOpen)}
-            className="rounded-xl p-2 text-slate-700 hover:bg-slate-100 md:hidden"
+            className="btn btn-ghost btn-square btn-sm md:hidden"
             aria-label="Menu"
           >
             {mobileOpen ? (
@@ -178,60 +181,56 @@ export default function Navbar({
       </div>
 
       {mobileOpen && (
-        <div className="border-t border-slate-200 bg-white px-4 py-3 md:hidden">
-          <div className="flex flex-col gap-1">
+        <div className="border-t border-base-300 bg-base-100 px-4 py-3 md:hidden">
+          <ul className="menu w-full gap-1 p-0">
             {navLinks.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                onClick={() => setMobileOpen(false)}
-                className={`rounded-lg px-3 py-2 text-sm font-medium ${
-                  pathname === link.href
-                    ? "bg-teal-50 text-teal-700"
-                    : "text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                {link.label}
-              </Link>
+              <li key={link.href}>
+                <Link
+                  href={link.href}
+                  onClick={() => setMobileOpen(false)}
+                  className={pathname === link.href ? "menu-active" : ""}
+                >
+                  {link.label}
+                </Link>
+              </li>
             ))}
             {user?.role === "admin" && (
-              <Link
-                href="/admin"
-                onClick={() => setMobileOpen(false)}
-                className="rounded-lg px-3 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50"
-              >
-                Admin Dashboard
-              </Link>
+              <li>
+                <Link href="/admin" onClick={() => setMobileOpen(false)}>
+                  <LayoutDashboard className="h-4 w-4" />
+                  Admin Dashboard
+                </Link>
+              </li>
             )}
-            <div className="mt-2 border-t border-slate-100 pt-2">
-              {user ? (
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-red-600 hover:bg-red-50"
-                >
-                  Logout ({user.username})
-                </button>
-              ) : (
-                <div className="flex gap-2">
-                  <Link
-                    href="/login"
-                    onClick={() => setMobileOpen(false)}
-                    className="flex-1 rounded-lg border border-slate-200 py-2 text-center text-sm font-medium text-slate-700"
-                  >
-                    Masuk
-                  </Link>
-                  <Link
-                    href="/signup"
-                    onClick={() => setMobileOpen(false)}
-                    className="flex-1 rounded-lg bg-teal-700 py-2 text-center text-sm font-semibold text-white"
-                  >
-                    Daftar
-                  </Link>
-                </div>
-              )}
+          </ul>
+          <div className="divider my-2" />
+          {user ? (
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="btn btn-ghost btn-sm w-full justify-start text-error"
+            >
+              <LogOut className="h-4 w-4" />
+              Logout ({user.username})
+            </button>
+          ) : (
+            <div className="flex gap-2">
+              <Link
+                href="/login"
+                onClick={() => setMobileOpen(false)}
+                className="btn btn-outline btn-sm flex-1"
+              >
+                Masuk
+              </Link>
+              <Link
+                href="/signup"
+                onClick={() => setMobileOpen(false)}
+                className="btn btn-primary btn-sm flex-1"
+              >
+                Daftar
+              </Link>
             </div>
-          </div>
+          )}
         </div>
       )}
     </header>
