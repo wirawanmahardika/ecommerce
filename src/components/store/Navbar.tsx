@@ -7,7 +7,6 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  ShoppingBag,
   ShoppingCart,
   User,
   X,
@@ -76,9 +75,11 @@ export default function Navbar({
     <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <Link href="/" className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-700 text-white shadow-sm">
-            <ShoppingBag className="h-5 w-5" />
-          </div>
+          <img
+            src="/logo.svg"
+            alt="TokoSedia"
+            className="h-9 w-9 rounded-xl shadow-sm"
+          />
           <span className="text-xl font-bold tracking-tight text-slate-900">
             Toko<span className="text-teal-700">Sedia</span>
           </span>

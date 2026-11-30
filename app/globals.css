@@ -1,12 +1,13 @@
 @import "tailwindcss";
 
-@theme {
+@theme inline {
   --color-brand: #0f766e;
   --color-brand-dark: #115e59;
   --color-accent: #f59e0b;
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 body {
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-sans);
 }

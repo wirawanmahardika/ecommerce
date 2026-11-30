@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { ShoppingBag } from "lucide-react";
 
 export default function Footer() {
   return (
@@ -7,9 +6,11 @@ export default function Footer() {
       <div className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-4 py-12 sm:px-6 md:grid-cols-3 lg:px-8">
         <div className="space-y-3">
           <div className="flex items-center gap-2 text-white">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600">
-              <ShoppingBag className="h-4 w-4" />
-            </div>
+            <img
+              src="/logo.svg"
+              alt="TokoSedia"
+              className="h-8 w-8 rounded-lg"
+            />
             <span className="text-lg font-bold">TokoSedia</span>
           </div>
           <p className="text-sm leading-relaxed text-slate-400">

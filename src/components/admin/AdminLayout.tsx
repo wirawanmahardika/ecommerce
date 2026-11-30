@@ -58,9 +58,11 @@ export default function AdminLayoutShell({
       <div>
         <div className="flex h-16 items-center justify-between border-b border-slate-800 px-5">
           <Link href="/admin" className="flex items-center gap-2.5 text-white">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600">
-              <ShoppingBag className="h-4 w-4" />
-            </div>
+            <img
+              src="/logo.svg"
+              alt="TokoSedia"
+              className="h-8 w-8 rounded-lg"
+            />
             <span className="text-base font-bold tracking-tight">
               TokoSedia Admin
             </span>

@@ -28,17 +28,17 @@ export default function HomePage() {
     fetch("/api/brands")
       .then((r) => r.json())
       .then((j) => setBrands(j.data ?? []))
-      .catch(() => {});
+      .catch(() => { });
 
     fetch("/api/categories")
       .then((r) => r.json())
       .then((j) => setCategories(j.data ?? []))
-      .catch(() => {});
+      .catch(() => { });
 
     fetch("/api/products?featured=true")
       .then((r) => r.json())
       .then((j) => setFeatured(j.data ?? []))
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   return (
@@ -46,7 +46,7 @@ export default function HomePage() {
       <Navbar />
 
       {/* Hero Section */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-slate-900 via-teal-950 to-slate-900 text-white">
+      <section className="relative overflow-hidden bg-linear-to-br from-slate-900 via-teal-950 to-slate-900 text-white">
         <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 py-16 sm:px-6 lg:grid-cols-2 lg:px-8 lg:py-24">
           <div className="space-y-6">
             <div className="inline-flex items-center gap-2 rounded-full border border-teal-400/30 bg-teal-500/10 px-3.5 py-1 text-xs font-semibold text-teal-300">
@@ -55,7 +55,7 @@ export default function HomePage() {
             </div>
             <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl lg:text-6xl">
               Temukan Gaya{" "}
-              <span className="bg-gradient-to-r from-teal-300 to-amber-300 bg-clip-text text-transparent">
+              <span className="bg-linear-to-r from-teal-300 to-amber-300 bg-clip-text text-transparent">
                 Fashion Impianmu
               </span>
             </h1>
