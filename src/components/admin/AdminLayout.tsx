@@ -4,6 +4,7 @@ import { ReactNode, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Activity,
   ArrowLeft,
   LayoutDashboard,
   LogOut,
@@ -15,6 +16,21 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { ToastProvider } from "./ToastProvider";
+
+interface HealthState {
+  status: "ok" | "degraded" | "error";
+  dbLatencyMs?: number;
+}
+
+const PAGE_TITLES: Record<string, string> = {
+  "/admin": "Dashboard Overview",
+  "/admin/orders": "Kelola Pesanan",
+  "/admin/products": "Kelola Produk",
+  "/admin/categories": "Kelola Kategori",
+  "/admin/brands": "Kelola Brand",
+  "/admin/customers": "Kelola Customer",
+};
 
 export default function AdminLayoutShell({
   children,
@@ -23,6 +39,7 @@ export default function AdminLayoutShell({
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [username, setUsername] = useState<string | null>(null);
+  const [health, setHealth] = useState<HealthState | null>(null);
   const pathname = usePathname();
   const router = useRouter();
 
@@ -39,127 +56,222 @@ export default function AdminLayoutShell({
       .catch(() => router.push("/login"));
   }, [router]);
 
+  useEffect(() => {
+    let active = true;
+    const checkHealth = () => {
+      fetch("/api/health")
+        .then((r) => r.json())
+        .then((j) => {
+          if (!active || !j?.data) return;
+          setHealth({
+            status: j.data.status,
+            dbLatencyMs: j.data.checks?.database?.latencyMs,
+          });
+        })
+        .catch(() => {
+          if (active) setHealth({ status: "error" });
+        });
+    };
+
+    checkHealth();
+    const timer = setInterval(checkHealth, 30000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
+
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/login");
   };
 
-  const navItems = [
-    { href: "/admin", label: "Overview", icon: LayoutDashboard },
-    { href: "/admin/orders", label: "Orders", icon: ShoppingBag },
-    { href: "/admin/products", label: "Products", icon: Package },
-    { href: "/admin/categories", label: "Categories", icon: Tag },
-    { href: "/admin/brands", label: "Brands", icon: Tags },
-    { href: "/admin/customers", label: "Customers", icon: Users },
+  const navGroups = [
+    {
+      label: "Utama",
+      items: [{ href: "/admin", label: "Overview", icon: LayoutDashboard }],
+    },
+    {
+      label: "Katalog",
+      items: [
+        { href: "/admin/products", label: "Products", icon: Package },
+        { href: "/admin/categories", label: "Categories", icon: Tag },
+        { href: "/admin/brands", label: "Brands", icon: Tags },
+      ],
+    },
+    {
+      label: "Transaksi & Pengguna",
+      items: [
+        { href: "/admin/orders", label: "Orders", icon: ShoppingBag },
+        { href: "/admin/customers", label: "Customers", icon: Users },
+      ],
+    },
   ];
 
+  const currentTitle = PAGE_TITLES[pathname] ?? "Admin Panel";
+
   return (
-    <div className="drawer lg:drawer-open min-h-screen bg-base-200">
-      <input
-        id="admin-drawer"
-        type="checkbox"
-        className="drawer-toggle"
-        checked={sidebarOpen}
-        onChange={(e) => setSidebarOpen(e.target.checked)}
-      />
-
-      <div className="drawer-content flex flex-col overflow-x-hidden">
-        <header className="navbar sticky top-0 z-30 border-b border-base-300 bg-base-100 px-4 sm:px-6">
-          <div className="flex-none lg:hidden">
-            <label
-              htmlFor="admin-drawer"
-              aria-label="open sidebar"
-              className="btn btn-ghost btn-square btn-sm"
-            >
-              <Menu className="h-5 w-5" />
-            </label>
-          </div>
-          <div className="flex-1" />
-          <div className="flex-none">
-            {username && (
-              <span className="badge badge-soft badge-primary font-semibold">
-                Admin: {username}
-              </span>
-            )}
-          </div>
-        </header>
-
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">
-          <div className="mx-auto max-w-7xl">{children}</div>
-        </main>
-      </div>
-
-      <div className="drawer-side z-50">
-        <label
-          htmlFor="admin-drawer"
-          aria-label="close sidebar"
-          className="drawer-overlay"
+    <ToastProvider>
+      <div className="drawer lg:drawer-open min-h-screen bg-base-200">
+        <input
+          id="admin-drawer"
+          type="checkbox"
+          className="drawer-toggle"
+          checked={sidebarOpen}
+          onChange={(e) => setSidebarOpen(e.target.checked)}
         />
-        <aside className="flex min-h-full w-64 flex-col justify-between bg-neutral text-neutral-content">
-          <div>
-            <div className="flex h-16 items-center justify-between border-b border-neutral-content/10 px-5">
-              <Link href="/admin" className="flex items-center gap-2.5">
-                <img
-                  src="/logo.svg"
-                  alt="TokoSedia"
-                  className="h-8 w-8 rounded-lg"
-                />
-                <span className="text-base font-bold tracking-tight">
-                  TokoSedia Admin
+
+        <div className="drawer-content flex flex-col overflow-x-hidden">
+          <header className="navbar sticky top-0 z-30 border-b border-base-300 bg-base-100 px-4 sm:px-6">
+            <div className="flex items-center gap-3 flex-1">
+              <label
+                htmlFor="admin-drawer"
+                aria-label="open sidebar"
+                className="btn btn-ghost btn-square btn-sm lg:hidden"
+              >
+                <Menu className="h-5 w-5" />
+              </label>
+              <div className="flex items-center gap-2 text-sm">
+                <span className="hidden text-base-content/50 sm:inline">
+                  Admin
                 </span>
+                <span className="hidden text-base-content/40 sm:inline">/</span>
+                <span className="font-semibold text-base-content">
+                  {currentTitle}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              {health && (
+                <div
+                  className="tooltip tooltip-bottom"
+                  data-tip={`System: ${health.status}${
+                    health.dbLatencyMs != null
+                      ? ` • DB ${health.dbLatencyMs}ms`
+                      : ""
+                  }`}
+                >
+                  <span
+                    className={`badge badge-soft badge-sm gap-1.5 font-medium ${
+                      health.status === "ok"
+                        ? "badge-success"
+                        : health.status === "degraded"
+                          ? "badge-warning"
+                          : "badge-error"
+                    }`}
+                  >
+                    <Activity className="h-3 w-3" />
+                    <span className="hidden sm:inline">
+                      {health.status === "ok"
+                        ? "Healthy"
+                        : health.status === "degraded"
+                          ? "Degraded"
+                          : "Unhealthy"}
+                    </span>
+                  </span>
+                </div>
+              )}
+
+              {username && (
+                <span className="badge badge-soft badge-primary font-semibold">
+                  @{username}
+                </span>
+              )}
+            </div>
+          </header>
+
+          <main className="flex-1 p-4 sm:p-6 lg:p-8">
+            <div className="mx-auto max-w-7xl">{children}</div>
+          </main>
+        </div>
+
+        <div className="drawer-side z-50">
+          <label
+            htmlFor="admin-drawer"
+            aria-label="close sidebar"
+            className="drawer-overlay"
+          />
+          <aside className="flex min-h-full w-64 flex-col justify-between bg-neutral text-neutral-content">
+            <div>
+              <div className="flex h-16 items-center justify-between border-b border-neutral-content/10 px-5">
+                <Link href="/admin" className="flex items-center gap-2.5">
+                  <img
+                    src="/logo.svg"
+                    alt="TokoSedia"
+                    className="h-8 w-8 rounded-lg"
+                  />
+                  <div>
+                    <span className="block text-base font-bold leading-tight tracking-tight">
+                      TokoSedia
+                    </span>
+                    <span className="block text-[10px] uppercase tracking-widest text-neutral-content/50">
+                      Admin Console
+                    </span>
+                  </div>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setSidebarOpen(false)}
+                  className="btn btn-ghost btn-square btn-xs lg:hidden"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="space-y-4 p-3">
+                {navGroups.map((group) => (
+                  <div key={group.label}>
+                    <p className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-neutral-content/40">
+                      {group.label}
+                    </p>
+                    <ul className="menu w-full gap-1 p-0">
+                      {group.items.map((item) => {
+                        const Icon = item.icon;
+                        const active = pathname === item.href;
+                        return (
+                          <li key={item.href}>
+                            <Link
+                              href={item.href}
+                              onClick={() => setSidebarOpen(false)}
+                              className={
+                                active
+                                  ? "bg-primary font-semibold text-primary-content shadow-sm"
+                                  : "text-neutral-content/80 hover:bg-neutral-content/10 hover:text-neutral-content"
+                              }
+                            >
+                              <Icon className="h-4 w-4" />
+                              {item.label}
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1 border-t border-neutral-content/10 p-3">
+              <Link
+                href="/"
+                className="btn btn-ghost btn-sm w-full justify-start text-neutral-content/75 hover:text-neutral-content"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Kembali ke Storefront
               </Link>
               <button
                 type="button"
-                onClick={() => setSidebarOpen(false)}
-                className="btn btn-ghost btn-square btn-xs lg:hidden"
+                onClick={handleLogout}
+                className="btn btn-ghost btn-sm w-full justify-start text-error/85 hover:bg-error/10 hover:text-error"
               >
-                <X className="h-5 w-5" />
+                <LogOut className="h-4 w-4" />
+                Keluar
               </button>
             </div>
-
-            <ul className="menu w-full gap-1 p-3">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const active = pathname === item.href;
-                return (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      onClick={() => setSidebarOpen(false)}
-                      className={
-                        active
-                          ? "bg-primary font-semibold text-primary-content shadow-sm"
-                          : "text-neutral-content/80 hover:bg-neutral-content/10 hover:text-neutral-content"
-                      }
-                    >
-                      <Icon className="h-4 w-4" />
-                      {item.label}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-
-          <div className="space-y-1 border-t border-neutral-content/10 p-3">
-            <Link
-              href="/"
-              className="btn btn-ghost btn-sm w-full justify-start text-neutral-content/75 hover:text-neutral-content"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Kembali ke Storefront
-            </Link>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="btn btn-ghost btn-sm w-full justify-start text-error hover:bg-error/15"
-            >
-              <LogOut className="h-4 w-4" />
-              Logout
-            </button>
-          </div>
-        </aside>
+          </aside>
+        </div>
       </div>
-    </div>
+    </ToastProvider>
   );
 }

@@ -1,11 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Eye, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Download, Eye, Search, Trash2, X } from "lucide-react";
+import ConfirmModal from "@/src/components/admin/ConfirmModal";
+import PaginationBar, {
+  PaginationMeta,
+} from "@/src/components/admin/PaginationBar";
+import StatusBadge from "@/src/components/admin/StatusBadge";
+import { useToast } from "@/src/components/admin/ToastProvider";
 import { formatCurrency, formatDate } from "@/src/lib/utils";
 
 interface OrderItem {
   id: number;
+  productName?: string;
+  productImageUrl?: string | null;
   quantity: number;
   unitPrice: number;
   totalPrice: number;
@@ -15,6 +23,8 @@ interface OrderItem {
 interface OrderRow {
   id: number;
   status: string;
+  subtotal: number;
+  shippingFee: number;
   totalAmount: number;
   shippingAddress: string;
   createdAt: string;
@@ -22,190 +32,438 @@ interface OrderRow {
   items: OrderItem[];
 }
 
-const STATUSES = [
-  "pending",
-  "processing",
-  "shipped",
-  "delivered",
-  "completed",
-  "cancelled",
+const STATUS_TABS = [
+  { key: "", label: "Semua" },
+  { key: "pending", label: "Pending" },
+  { key: "processing", label: "Processing" },
+  { key: "shipped", label: "Shipped" },
+  { key: "delivered", label: "Delivered" },
+  { key: "completed", label: "Completed" },
+  { key: "cancelled", label: "Cancelled" },
 ];
 
+const ALLOWED_TRANSITIONS: Record<string, string[]> = {
+  pending: ["processing", "cancelled"],
+  processing: ["shipped", "cancelled"],
+  shipped: ["delivered"],
+  delivered: ["completed"],
+  completed: [],
+  cancelled: [],
+};
+
 export default function AdminOrdersPage() {
+  const { toast } = useToast();
   const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [meta, setMeta] = useState<PaginationMeta | null>(null);
+  const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState("");
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+
   const [detailOrder, setDetailOrder] = useState<OrderRow | null>(null);
+  const [pendingCancel, setPendingCancel] = useState<OrderRow | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<OrderRow | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const loadOrders = useCallback(() => {
-    fetch("/api/orders?scope=all")
+    const params = new URLSearchParams({
+      scope: "all",
+      page: String(page),
+      limit: "15",
+    });
+    if (statusFilter) params.set("status", statusFilter);
+
+    fetch(`/api/orders?${params.toString()}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
         if (j?.data) setOrders(j.data);
+        if (j?.meta) setMeta(j.meta);
       })
-      .catch(() => {});
-  }, []);
+      .catch(() => toast("Gagal memuat data pesanan", "error"))
+      .finally(() => setLoading(false));
+  }, [page, statusFilter, toast]);
 
   useEffect(() => {
     loadOrders();
   }, [loadOrders]);
 
-  const updateStatus = async (orderId: number, status: string) => {
-    await fetch(`/api/orders/${orderId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    });
-    loadOrders();
+  const filteredOrders = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return orders;
+    return orders.filter(
+      (o) =>
+        String(o.id).includes(q) ||
+        o.user?.fullname?.toLowerCase().includes(q) ||
+        o.user?.username?.toLowerCase().includes(q) ||
+        o.user?.email?.toLowerCase().includes(q)
+    );
+  }, [orders, search]);
+
+  const executeStatusUpdate = async (orderId: number, status: string) => {
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/orders/${orderId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast(json.message ?? "Gagal mengubah status pesanan", "error");
+        return;
+      }
+      toast(
+        status === "cancelled"
+          ? `Pesanan #${orderId} dibatalkan, stok & saldo wallet dikembalikan`
+          : `Status pesanan #${orderId} diubah ke ${status}`,
+        "success"
+      );
+      loadOrders();
+    } finally {
+      setSubmitting(false);
+      setPendingCancel(null);
+    }
   };
 
-  const deleteOrder = async (orderId: number) => {
-    if (!confirm("Hapus pesanan ini?")) return;
-    await fetch(`/api/orders/${orderId}`, { method: "DELETE" });
-    loadOrders();
+  const handleStatusChange = (order: OrderRow, nextStatus: string) => {
+    if (nextStatus === order.status) return;
+    if (nextStatus === "cancelled") {
+      setPendingCancel(order);
+      return;
+    }
+    executeStatusUpdate(order.id, nextStatus);
+  };
+
+  const executeDeleteOrder = async () => {
+    if (!pendingDelete) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/orders/${pendingDelete.id}`, {
+        method: "DELETE",
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast(json.message ?? "Gagal menghapus pesanan", "error");
+        return;
+      }
+      toast(`Pesanan #${pendingDelete.id} berhasil dihapus`, "success");
+      loadOrders();
+    } finally {
+      setSubmitting(false);
+      setPendingDelete(null);
+    }
+  };
+
+  const exportCsv = () => {
+    const headers = [
+      "Order ID",
+      "Customer",
+      "Username",
+      "Email",
+      "Status",
+      "Total",
+      "Tanggal",
+    ];
+    const rows = filteredOrders.map((o) => [
+      `#${o.id}`,
+      o.user?.fullname ?? "-",
+      o.user?.username ?? "-",
+      o.user?.email ?? "-",
+      o.status,
+      String(o.totalAmount),
+      o.createdAt,
+    ]);
+    const csv = [headers, ...rows]
+      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `orders-${statusFilter || "all"}-page-${page}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast("Data pesanan diekspor ke CSV", "info");
   };
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Kelola Pesanan</h1>
-        <p className="mt-1 text-sm text-base-content/60">
-          Pantau dan perbarui status pengiriman pesanan customer.
-        </p>
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-bold">Kelola Pesanan</h1>
+          <p className="mt-1 text-sm text-base-content/60">
+            Pantau, proses transisi status, dan kelola pengiriman pesanan customer.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={exportCsv}
+          disabled={filteredOrders.length === 0}
+          className="btn btn-outline btn-sm gap-2 border-base-300"
+        >
+          <Download className="h-4 w-4" />
+          Export CSV
+        </button>
       </div>
 
-      <div className="card card-border overflow-x-auto bg-base-100 shadow-sm">
-        <table className="table">
-          <thead className="bg-base-200">
-            <tr>
-              <th>Order</th>
-              <th>Customer</th>
-              <th>Tanggal</th>
-              <th>Total</th>
-              <th>Status</th>
-              <th className="text-right">Aksi</th>
-            </tr>
-          </thead>
-          <tbody>
-            {orders.map((order) => (
-              <tr key={order.id} className="hover:bg-base-200/50">
-                <td className="font-mono text-xs font-bold">#{order.id}</td>
-                <td>
-                  <p className="font-medium">{order.user?.fullname ?? "-"}</p>
-                  <p className="text-xs text-base-content/60">
-                    @{order.user?.username}
-                  </p>
-                </td>
-                <td className="text-xs text-base-content/60">
-                  {formatDate(order.createdAt)}
-                </td>
-                <td className="font-semibold">
-                  {formatCurrency(order.totalAmount)}
-                </td>
-                <td>
-                  <select
-                    value={order.status}
-                    onChange={(e) => updateStatus(order.id, e.target.value)}
-                    className="select select-bordered select-xs font-semibold capitalize"
-                  >
-                    {STATUSES.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td className="text-right">
-                  <div className="inline-flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setDetailOrder(order)}
-                      className="btn btn-outline btn-square btn-xs border-base-300"
-                      title="Detail"
-                    >
-                      <Eye className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteOrder(order.id)}
-                      className="btn btn-outline btn-error btn-square btn-xs"
-                      title="Hapus"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-            {orders.length === 0 && (
+      <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+        <div role="tablist" className="tabs tabs-box bg-base-100 p-1 shadow-xs overflow-x-auto">
+          {STATUS_TABS.map((tab) => (
+            <button
+              key={tab.key || "all"}
+              type="button"
+              role="tab"
+              onClick={() => {
+                setStatusFilter(tab.key);
+                setPage(1);
+              }}
+              className={`tab tab-sm whitespace-nowrap ${
+                statusFilter === tab.key ? "tab-active font-semibold" : ""
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <label className="input input-bordered input-sm flex w-full items-center gap-2 bg-base-100 lg:w-72">
+          <Search className="h-4 w-4 text-base-content/50" />
+          <input
+            type="text"
+            placeholder="Cari #ID, nama, atau username..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="grow"
+          />
+        </label>
+      </div>
+
+      <div className="card card-border bg-base-100 shadow-sm">
+        <div className="overflow-x-auto">
+          <table className="table">
+            <thead className="bg-base-200">
               <tr>
-                <td
-                  colSpan={6}
-                  className="py-10 text-center text-base-content/50"
-                >
-                  Belum ada data pesanan.
-                </td>
+                <th>Order</th>
+                <th>Customer</th>
+                <th>Tanggal</th>
+                <th>Total</th>
+                <th>Status</th>
+                <th>Ubah Status</th>
+                <th className="text-right">Aksi</th>
               </tr>
-            )}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {filteredOrders.map((order) => {
+                const nextOptions = ALLOWED_TRANSITIONS[order.status] ?? [];
+                return (
+                  <tr key={order.id} className="hover:bg-base-200/50">
+                    <td className="font-mono text-xs font-bold">#{order.id}</td>
+                    <td>
+                      <p className="font-medium">{order.user?.fullname ?? "-"}</p>
+                      <p className="text-xs text-base-content/60">
+                        @{order.user?.username ?? "-"}
+                      </p>
+                    </td>
+                    <td className="text-xs text-base-content/60">
+                      {formatDate(order.createdAt)}
+                    </td>
+                    <td className="font-semibold">
+                      {formatCurrency(order.totalAmount)}
+                    </td>
+                    <td>
+                      <StatusBadge status={order.status} />
+                    </td>
+                    <td>
+                      {nextOptions.length > 0 ? (
+                        <select
+                          value=""
+                          disabled={submitting}
+                          onChange={(e) => {
+                            if (e.target.value) {
+                              handleStatusChange(order, e.target.value);
+                            }
+                          }}
+                          className="select select-bordered select-xs font-medium capitalize"
+                        >
+                          <option value="" disabled>
+                            Pilih aksi...
+                          </option>
+                          {nextOptions.map((s) => (
+                            <option key={s} value={s}>
+                              &rarr; {s}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="text-xs text-base-content/40">Final</span>
+                      )}
+                    </td>
+                    <td className="text-right">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setDetailOrder(order)}
+                          className="btn btn-outline btn-xs gap-1 border-base-300"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          Detail
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPendingDelete(order)}
+                          className="btn btn-outline btn-error btn-square btn-xs"
+                          aria-label={`Hapus pesanan #${order.id}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+
+              {!loading && filteredOrders.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="py-10 text-center text-base-content/50"
+                  >
+                    Tidak ada pesanan ditemukan.
+                  </td>
+                </tr>
+              )}
+              {loading && (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center">
+                    <span className="loading loading-spinner loading-md text-primary" />
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <PaginationBar meta={meta} onPageChange={setPage} />
       </div>
 
       {detailOrder && (
-        <dialog open className="modal modal-open">
+        <div className="modal modal-open">
           <div className="modal-box max-w-lg">
-            <div className="mb-4 flex items-center justify-between border-b border-base-200 pb-3">
-              <h3 className="text-lg font-bold">
-                Detail Pesanan #{detailOrder.id}
-              </h3>
+            <div className="flex items-center justify-between border-b border-base-200 pb-3">
+              <div className="flex items-center gap-2.5">
+                <h3 className="text-lg font-bold">Pesanan #{detailOrder.id}</h3>
+                <StatusBadge status={detailOrder.status} />
+              </div>
               <button
                 type="button"
                 onClick={() => setDetailOrder(null)}
                 className="btn btn-ghost btn-square btn-sm"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="alert alert-soft mb-4 text-xs">
-              <div>
-                <p className="font-semibold">Alamat Pengiriman:</p>
-                <p className="mt-0.5">{detailOrder.shippingAddress}</p>
+            <div className="mt-4 space-y-3 text-sm">
+              <div className="rounded-box bg-base-200/70 p-3 space-y-1">
+                <p>
+                  <span className="text-base-content/60">Customer:</span>{" "}
+                  <span className="font-semibold">
+                    {detailOrder.user?.fullname ?? "-"}
+                  </span>{" "}
+                  <span className="text-xs text-base-content/60">
+                    ({detailOrder.user?.email ?? "-"})
+                  </span>
+                </p>
+                <p>
+                  <span className="text-base-content/60">Alamat Pengiriman:</span>{" "}
+                  {detailOrder.shippingAddress}
+                </p>
+                <p className="text-xs text-base-content/60">
+                  Dibuat pada {formatDate(detailOrder.createdAt)}
+                </p>
               </div>
-            </div>
 
-            <div className="max-h-64 space-y-3 overflow-y-auto">
-              {detailOrder.items.map((item) => (
-                <div
-                  key={item.id}
-                  className="card card-border flex-row items-center justify-between p-3"
-                >
-                  <div className="flex items-center gap-3">
-                    <img
-                      src={item.product?.imageUrl || "/img/shoes1.png"}
-                      alt={item.product?.name ?? "Produk"}
-                      className="h-12 w-12 rounded-lg bg-base-200 object-contain p-1"
-                    />
-                    <div>
-                      <p className="text-sm font-semibold">
-                        {item.product?.name ?? "Produk"}
-                      </p>
-                      <p className="text-xs text-base-content/60">
-                        {item.quantity} x {formatCurrency(item.unitPrice)}
-                      </p>
+              <div className="divide-y divide-base-200 rounded-box border border-base-300">
+                {detailOrder.items.map((item) => {
+                  const name =
+                    item.productName || item.product?.name || "Produk";
+                  const img =
+                    item.productImageUrl ||
+                    item.product?.imageUrl ||
+                    "/img/shoes1.png";
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-3 p-3"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <img
+                          src={img}
+                          alt={name}
+                          className="h-10 w-10 rounded-box bg-base-200 object-contain p-1"
+                        />
+                        <div>
+                          <p className="font-medium">{name}</p>
+                          <p className="text-xs text-base-content/60">
+                            {item.quantity} x {formatCurrency(item.unitPrice)}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="font-semibold">
+                        {formatCurrency(item.totalPrice)}
+                      </span>
                     </div>
-                  </div>
-                  <span className="text-sm font-bold">
-                    {formatCurrency(item.totalPrice)}
+                  );
+                })}
+              </div>
+
+              <div className="space-y-1 border-t border-base-200 pt-3 text-sm">
+                <div className="flex justify-between text-base-content/70">
+                  <span>Subtotal</span>
+                  <span>{formatCurrency(detailOrder.subtotal ?? 0)}</span>
+                </div>
+                <div className="flex justify-between text-base-content/70">
+                  <span>Ongkos Kirim</span>
+                  <span>{formatCurrency(detailOrder.shippingFee ?? 0)}</span>
+                </div>
+                <div className="flex justify-between text-base font-bold">
+                  <span>Total Pembayaran</span>
+                  <span className="text-primary">
+                    {formatCurrency(detailOrder.totalAmount)}
                   </span>
                 </div>
-              ))}
+              </div>
             </div>
           </div>
           <div
-            className="modal-backdrop"
+            className="modal-backdrop bg-black/40"
             onClick={() => setDetailOrder(null)}
           />
-        </dialog>
+        </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(pendingCancel)}
+        title={`Batalkan Pesanan #${pendingCancel?.id}?`}
+        description="Pembatalan akan mengembalikan stok produk dan me-refund saldo wallet customer secara otomatis."
+        confirmLabel="Ya, Batalkan & Refund"
+        confirmTone="warning"
+        loading={submitting}
+        onConfirm={() =>
+          pendingCancel && executeStatusUpdate(pendingCancel.id, "cancelled")
+        }
+        onCancel={() => setPendingCancel(null)}
+      />
+
+      <ConfirmModal
+        open={Boolean(pendingDelete)}
+        title={`Hapus Pesanan #${pendingDelete?.id}?`}
+        description="Data pesanan yang dihapus tidak dapat dikembalikan."
+        confirmLabel="Hapus Pesanan"
+        confirmTone="error"
+        loading={submitting}
+        onConfirm={executeDeleteOrder}
+        onCancel={() => setPendingDelete(null)}
+      />
     </div>
   );
 }

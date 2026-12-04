@@ -7,7 +7,7 @@ import {
   okPaginated,
   parsePagination,
 } from "@/src/lib/response";
-import { checkoutSchema } from "@/src/lib/validators";
+import { checkoutSchema, orderStatusSchema } from "@/src/lib/validators";
 import { createOrder, listOrders } from "@/src/services/order.service";
 
 export async function GET(req: NextRequest) {
@@ -18,9 +18,17 @@ export async function GET(req: NextRequest) {
     const sp = req.nextUrl.searchParams;
     const pagination = parsePagination(sp, 20, 100);
     const isAdminScope = sp.get("scope") === "all" && auth.user.role === "admin";
+    const statusParam = sp.get("status");
+    const parsedStatus = statusParam
+      ? orderStatusSchema.safeParse(statusParam)
+      : null;
 
     const { items, meta } = await listOrders(
-      { userId: auth.user.id, isAdminScope },
+      {
+        userId: auth.user.id,
+        isAdminScope,
+        status: parsedStatus?.success ? parsedStatus.data : undefined,
+      },
       pagination
     );
 

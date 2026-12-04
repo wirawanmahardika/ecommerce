@@ -29,16 +29,28 @@ const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
 };
 
 export async function listOrders(
-  params: { userId: string; isAdminScope: boolean },
+  params: { userId: string; isAdminScope: boolean; status?: OrderStatus },
   pagination: PaginationParams
 ) {
+  const countConditions = [];
+  if (!params.isAdminScope) {
+    countConditions.push(eq(orders.userId, params.userId));
+  }
+  if (params.status) {
+    countConditions.push(eq(orders.status, params.status));
+  }
+
+  const queryWhere: Record<string, unknown> = {};
+  if (!params.isAdminScope) queryWhere.userId = params.userId;
+  if (params.status) queryWhere.status = params.status;
+
   const [countResult, rows] = await Promise.all([
     db
       .select({ total: count() })
       .from(orders)
-      .where(params.isAdminScope ? undefined : eq(orders.userId, params.userId)),
+      .where(countConditions.length > 0 ? and(...countConditions) : undefined),
     db.query.orders.findMany({
-      where: params.isAdminScope ? undefined : { userId: params.userId },
+      where: Object.keys(queryWhere).length > 0 ? queryWhere : undefined,
       orderBy: { createdAt: "desc" },
       limit: pagination.limit,
       offset: pagination.offset,

@@ -1,7 +1,12 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { Pencil, Plus, Trash2, X } from "lucide-react";
+import { Pencil, Plus, Search, Star, Trash2, X } from "lucide-react";
+import ConfirmModal from "@/src/components/admin/ConfirmModal";
+import PaginationBar, {
+  PaginationMeta,
+} from "@/src/components/admin/PaginationBar";
+import { useToast } from "@/src/components/admin/ToastProvider";
 import { formatCurrency } from "@/src/lib/utils";
 
 interface ProductRow {
@@ -18,17 +23,42 @@ interface ProductRow {
   categoryName: string | null;
 }
 
+interface ProductImageForm {
+  url: string;
+  alt: string;
+  isPrimary: boolean;
+}
+
+interface ProductVariantForm {
+  sku: string;
+  name: string;
+  price: string;
+  stock: string;
+}
+
 interface Option {
   id: number;
   name: string;
 }
 
 export default function AdminProductsPage() {
+  const { toast } = useToast();
   const [products, setProducts] = useState<ProductRow[]>([]);
+  const [meta, setMeta] = useState<PaginationMeta | null>(null);
   const [brands, setBrands] = useState<Option[]>([]);
   const [categories, setCategories] = useState<Option[]>([]);
+
+  const [page, setPage] = useState(1);
+  const [searchInput, setSearchInput] = useState("");
+  const [query, setQuery] = useState("");
+  const [filterCategory, setFilterCategory] = useState("");
+  const [filterBrand, setFilterBrand] = useState("");
+  const [loading, setLoading] = useState(true);
+
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<ProductRow | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<ProductRow | null>(null);
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -38,12 +68,33 @@ export default function AdminProductsPage() {
   const [stock, setStock] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [isFeatured, setIsFeatured] = useState(false);
+  const [images, setImages] = useState<ProductImageForm[]>([]);
+  const [variants, setVariants] = useState<ProductVariantForm[]>([]);
 
-  const loadAll = useCallback(() => {
-    fetch("/api/products")
+  const loadProducts = useCallback(() => {
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: "15",
+    });
+    if (query) params.set("q", query);
+    if (filterCategory) params.set("categoryIds", filterCategory);
+    if (filterBrand) params.set("brandIds", filterBrand);
+
+    fetch(`/api/products?${params.toString()}`)
       .then((r) => r.json())
-      .then((j) => setProducts(j.data ?? []))
-      .catch(() => {});
+      .then((j) => {
+        setProducts(j.data ?? []);
+        if (j.meta) setMeta(j.meta);
+      })
+      .catch(() => toast("Gagal memuat daftar produk", "error"))
+      .finally(() => setLoading(false));
+  }, [page, query, filterCategory, filterBrand, toast]);
+
+  useEffect(() => {
+    loadProducts();
+  }, [loadProducts]);
+
+  useEffect(() => {
     fetch("/api/brands")
       .then((r) => r.json())
       .then((j) => setBrands(j.data ?? []))
@@ -53,10 +104,6 @@ export default function AdminProductsPage() {
       .then((j) => setCategories(j.data ?? []))
       .catch(() => {});
   }, []);
-
-  useEffect(() => {
-    loadAll();
-  }, [loadAll]);
 
   const openCreate = () => {
     setEditing(null);
@@ -68,10 +115,12 @@ export default function AdminProductsPage() {
     setStock("");
     setImageUrl("/img/shoes1.png");
     setIsFeatured(false);
+    setImages([]);
+    setVariants([]);
     setModalOpen(true);
   };
 
-  const openEdit = (p: ProductRow) => {
+  const openEdit = async (p: ProductRow) => {
     setEditing(p);
     setName(p.name);
     setDescription(p.description ?? "");
@@ -81,158 +130,320 @@ export default function AdminProductsPage() {
     setStock(String(p.stock));
     setImageUrl(p.imageUrl ?? "");
     setIsFeatured(p.isFeatured);
+    setImages([]);
+    setVariants([]);
     setModalOpen(true);
+
+    try {
+      const res = await fetch(`/api/products/${p.id}`);
+      if (res.ok) {
+        const json = await res.json();
+        const detail = json.data;
+        if (Array.isArray(detail?.images)) {
+          setImages(
+            detail.images.map(
+              (img: { url: string; alt?: string | null; isPrimary?: boolean }) => ({
+                url: img.url,
+                alt: img.alt ?? "",
+                isPrimary: Boolean(img.isPrimary),
+              })
+            )
+          );
+        }
+        if (Array.isArray(detail?.variants)) {
+          setVariants(
+            detail.variants.map(
+              (v: { sku: string; name: string; price: number; stock: number }) => ({
+                sku: v.sku,
+                name: v.name,
+                price: String(v.price),
+                stock: String(v.stock),
+              })
+            )
+          );
+        }
+      }
+    } catch {
+      // Fallback to basic product fields already loaded
+    }
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const payload = {
-      name,
-      description,
-      brandId: Number(brandId),
-      categoryId: Number(categoryId),
-      price: Number(price),
-      stock: Number(stock),
-      imageUrl: imageUrl || null,
-      isFeatured,
-    };
+    setSaving(true);
+    try {
+      const payload = {
+        name,
+        description,
+        brandId: Number(brandId),
+        categoryId: Number(categoryId),
+        price: Number(price),
+        stock: Number(stock),
+        imageUrl: imageUrl || null,
+        isFeatured,
+        images: images
+          .filter((img) => img.url.trim().length > 0)
+          .map((img, idx) => ({
+            url: img.url.trim(),
+            alt: img.alt.trim() || null,
+            sortOrder: idx,
+            isPrimary: img.isPrimary,
+          })),
+        variants: variants
+          .filter((v) => v.sku.trim() && v.name.trim())
+          .map((v) => ({
+            sku: v.sku.trim(),
+            name: v.name.trim(),
+            price: Number(v.price || 0),
+            stock: Number(v.stock || 0),
+          })),
+      };
 
-    const res = editing
-      ? await fetch(`/api/products/${editing.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        })
-      : await fetch("/api/products", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
+      const res = editing
+        ? await fetch(`/api/products/${editing.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
+        : await fetch("/api/products", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
 
-    if (res.ok) {
-      setModalOpen(false);
-      loadAll();
-    } else {
       const json = await res.json();
-      alert(json.message ?? "Gagal menyimpan produk");
+      if (!res.ok) {
+        toast(json.message ?? "Gagal menyimpan produk", "error");
+        return;
+      }
+
+      toast(
+        editing ? "Produk berhasil diperbarui" : "Produk baru ditambahkan",
+        "success"
+      );
+      setModalOpen(false);
+      loadProducts();
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleDelete = async (id: number) => {
-    if (!confirm("Hapus produk ini?")) return;
-    await fetch(`/api/products/${id}`, { method: "DELETE" });
-    loadAll();
+  const confirmDelete = async () => {
+    if (!pendingDelete) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/products/${pendingDelete.id}`, {
+        method: "DELETE",
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast(json.message ?? "Gagal menghapus produk", "error");
+        return;
+      }
+      toast(`Produk "${pendingDelete.name}" dihapus`, "success");
+      loadProducts();
+    } finally {
+      setSaving(false);
+      setPendingDelete(null);
+    }
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold">Kelola Produk</h1>
           <p className="mt-1 text-sm text-base-content/60">
-            Tambah, ubah, dan kelola stok produk toko.
+            Kelola katalog, harga, stok, galeri gambar, dan varian SKU produk.
           </p>
         </div>
         <button
           type="button"
           onClick={openCreate}
-          className="btn btn-primary gap-2"
+          className="btn btn-primary btn-sm gap-2"
         >
           <Plus className="h-4 w-4" />
           Tambah Produk
         </button>
       </div>
 
-      <div className="card card-border overflow-x-auto bg-base-100 shadow-sm">
-        <table className="table">
-          <thead className="bg-base-200">
-            <tr>
-              <th>Produk</th>
-              <th>Brand / Kategori</th>
-              <th>Harga</th>
-              <th>Stok</th>
-              <th className="text-right">Aksi</th>
-            </tr>
-          </thead>
-          <tbody>
-            {products.map((p) => (
-              <tr key={p.id} className="hover:bg-base-200/50">
-                <td>
-                  <div className="flex items-center gap-3">
-                    <img
-                      src={p.imageUrl || "/img/shoes1.png"}
-                      alt={p.name}
-                      className="h-12 w-12 rounded-box bg-base-200 object-contain p-1"
-                    />
-                    <div>
-                      <p className="font-semibold">{p.name}</p>
-                      {p.isFeatured && (
-                        <span className="badge badge-soft badge-warning badge-xs font-semibold">
-                          ★ Featured
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </td>
-                <td className="text-xs text-base-content/70">
-                  <span className="font-semibold text-base-content">
-                    {p.brandName}
-                  </span>{" "}
-                  / {p.categoryName}
-                </td>
-                <td className="font-semibold">{formatCurrency(p.price)}</td>
-                <td>
-                  <span
-                    className={`badge badge-soft badge-sm font-semibold ${
-                      p.stock > 0 ? "badge-success" : "badge-error"
-                    }`}
-                  >
-                    {p.stock}
-                  </span>
-                </td>
-                <td className="text-right">
-                  <div className="inline-flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => openEdit(p)}
-                      className="btn btn-outline btn-square btn-xs border-base-300"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(p.id)}
-                      className="btn btn-outline btn-error btn-square btn-xs"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </td>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          setQuery(searchInput.trim());
+          setPage(1);
+        }}
+        className="flex flex-col gap-3 sm:flex-row sm:items-center"
+      >
+        <label className="input input-bordered input-sm flex flex-1 items-center gap-2 bg-base-100">
+          <Search className="h-4 w-4 text-base-content/50" />
+          <input
+            type="text"
+            placeholder="Cari nama produk..."
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            className="grow"
+          />
+        </label>
+
+        <select
+          value={filterCategory}
+          onChange={(e) => {
+            setFilterCategory(e.target.value);
+            setPage(1);
+          }}
+          className="select select-bordered select-sm bg-base-100 sm:w-44"
+        >
+          <option value="">Semua Kategori</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={filterBrand}
+          onChange={(e) => {
+            setFilterBrand(e.target.value);
+            setPage(1);
+          }}
+          className="select select-bordered select-sm bg-base-100 sm:w-44"
+        >
+          <option value="">Semua Brand</option>
+          {brands.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name}
+            </option>
+          ))}
+        </select>
+
+        <button type="submit" className="btn btn-outline btn-sm border-base-300">
+          Filter
+        </button>
+      </form>
+
+      <div className="card card-border bg-base-100 shadow-sm">
+        <div className="overflow-x-auto">
+          <table className="table">
+            <thead className="bg-base-200">
+              <tr>
+                <th>Produk</th>
+                <th>Kategori / Brand</th>
+                <th>Harga</th>
+                <th>Stok</th>
+                <th>Featured</th>
+                <th className="text-right">Aksi</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {products.map((p) => (
+                <tr key={p.id} className="hover:bg-base-200/50">
+                  <td>
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={p.imageUrl || "/img/shoes1.png"}
+                        alt={p.name}
+                        className="h-10 w-10 rounded-box bg-base-200 object-contain p-1"
+                      />
+                      <span className="font-semibold">{p.name}</span>
+                    </div>
+                  </td>
+                  <td className="text-xs text-base-content/70">
+                    <span className="badge badge-ghost badge-xs mr-1 capitalize">
+                      {p.categoryName ?? "-"}
+                    </span>
+                    <span className="capitalize">{p.brandName ?? "-"}</span>
+                  </td>
+                  <td className="font-semibold">{formatCurrency(p.price)}</td>
+                  <td>
+                    <span
+                      className={`badge badge-sm font-semibold ${
+                        p.stock === 0
+                          ? "badge-error"
+                          : p.stock <= 5
+                            ? "badge-warning badge-soft"
+                            : "badge-success badge-soft"
+                      }`}
+                    >
+                      {p.stock === 0 ? "Habis" : p.stock}
+                    </span>
+                  </td>
+                  <td>
+                    {p.isFeatured ? (
+                      <span className="badge badge-primary badge-soft badge-xs gap-1">
+                        <Star className="h-3 w-3 fill-current" />
+                        Featured
+                      </span>
+                    ) : (
+                      <span className="text-xs text-base-content/40">-</span>
+                    )}
+                  </td>
+                  <td className="text-right">
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEdit(p)}
+                        className="btn btn-outline btn-square btn-xs border-base-300"
+                        aria-label={`Edit ${p.name}`}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPendingDelete(p)}
+                        className="btn btn-outline btn-error btn-square btn-xs"
+                        aria-label={`Hapus ${p.name}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+
+              {!loading && products.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="py-10 text-center text-base-content/50"
+                  >
+                    Belum ada produk sesuai filter.
+                  </td>
+                </tr>
+              )}
+              {loading && (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center">
+                    <span className="loading loading-spinner loading-md text-primary" />
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <PaginationBar meta={meta} onPageChange={setPage} />
       </div>
 
       {modalOpen && (
-        <dialog open className="modal modal-open">
-          <div className="modal-box max-w-lg">
-            <div className="mb-4 flex items-center justify-between border-b border-base-200 pb-3">
+        <div className="modal modal-open">
+          <div className="modal-box max-h-[90vh] max-w-2xl overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-base-200 pb-3">
               <h3 className="text-lg font-bold">
-                {editing ? "Edit Produk" : "Tambah Produk"}
+                {editing ? "Edit Produk" : "Tambah Produk Baru"}
               </h3>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
                 className="btn btn-ghost btn-square btn-sm"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-3">
-              <fieldset className="fieldset">
-                <legend className="fieldset-legend text-xs">Nama Produk</legend>
+            <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+              <div>
+                <label className="label text-xs font-semibold">Nama Produk</label>
                 <input
                   type="text"
                   required
@@ -240,48 +451,46 @@ export default function AdminProductsPage() {
                   onChange={(e) => setName(e.target.value)}
                   className="input input-bordered input-sm w-full"
                 />
-              </fieldset>
+              </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <fieldset className="fieldset">
-                  <legend className="fieldset-legend text-xs">Brand</legend>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="label text-xs font-semibold">Brand</label>
                   <select
-                    required
                     value={brandId}
                     onChange={(e) => setBrandId(e.target.value)}
                     className="select select-bordered select-sm w-full"
+                    required
                   >
-                    <option value="">Pilih Brand</option>
                     {brands.map((b) => (
                       <option key={b.id} value={b.id}>
                         {b.name}
                       </option>
                     ))}
                   </select>
-                </fieldset>
-                <fieldset className="fieldset">
-                  <legend className="fieldset-legend text-xs">Kategori</legend>
+                </div>
+                <div>
+                  <label className="label text-xs font-semibold">Kategori</label>
                   <select
-                    required
                     value={categoryId}
                     onChange={(e) => setCategoryId(e.target.value)}
                     className="select select-bordered select-sm w-full"
+                    required
                   >
-                    <option value="">Pilih Kategori</option>
                     {categories.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>
                     ))}
                   </select>
-                </fieldset>
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <fieldset className="fieldset">
-                  <legend className="fieldset-legend text-xs">
-                    Harga (Rp)
-                  </legend>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="label text-xs font-semibold">
+                    Harga Dasar (Rp)
+                  </label>
                   <input
                     type="number"
                     required
@@ -290,9 +499,11 @@ export default function AdminProductsPage() {
                     onChange={(e) => setPrice(e.target.value)}
                     className="input input-bordered input-sm w-full"
                   />
-                </fieldset>
-                <fieldset className="fieldset">
-                  <legend className="fieldset-legend text-xs">Stok</legend>
+                </div>
+                <div>
+                  <label className="label text-xs font-semibold">
+                    Stok Utama
+                  </label>
                   <input
                     type="number"
                     required
@@ -301,74 +512,229 @@ export default function AdminProductsPage() {
                     onChange={(e) => setStock(e.target.value)}
                     className="input input-bordered input-sm w-full"
                   />
-                </fieldset>
+                </div>
               </div>
 
-              <fieldset className="fieldset">
-                <legend className="fieldset-legend text-xs">
-                  Gambar Produk (Upload ke S3 atau URL)
-                </legend>
-                <div className="space-y-2">
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      const fd = new FormData();
-                      fd.append("file", file);
-                      fd.append("folder", "products");
-                      const res = await fetch("/api/upload", {
-                        method: "POST",
-                        body: fd,
-                      });
-                      const json = await res.json();
-                      if (res.ok && json.data?.url) {
-                        setImageUrl(json.data.url);
-                      } else {
-                        alert(json.message ?? "Gagal upload ke S3");
-                      }
-                    }}
-                    className="file-input file-input-bordered file-input-primary file-input-xs w-full"
-                  />
-                  <input
-                    type="text"
-                    value={imageUrl}
-                    onChange={(e) => setImageUrl(e.target.value)}
-                    placeholder="/api/files/products/... atau /img/shoes1.png"
-                    className="input input-bordered input-sm w-full"
-                  />
-                </div>
-              </fieldset>
+              <div>
+                <label className="label text-xs font-semibold">
+                  URL Gambar Utama
+                </label>
+                <input
+                  type="text"
+                  value={imageUrl}
+                  onChange={(e) => setImageUrl(e.target.value)}
+                  placeholder="/img/shoes1.png atau /api/files/..."
+                  className="input input-bordered input-sm w-full"
+                />
+              </div>
 
-              <fieldset className="fieldset">
-                <legend className="fieldset-legend text-xs">Deskripsi</legend>
+              <div>
+                <label className="label text-xs font-semibold">Deskripsi</label>
                 <textarea
                   rows={2}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   className="textarea textarea-bordered textarea-sm w-full"
                 />
-              </fieldset>
+              </div>
 
-              <label className="label cursor-pointer justify-start gap-2 text-sm">
+              <div className="rounded-box border border-base-300 p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-base-content/70">
+                    Galeri Multi-Gambar ({images.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setImages((prev) => [
+                        ...prev,
+                        { url: "", alt: "", isPrimary: prev.length === 0 },
+                      ])
+                    }
+                    className="btn btn-outline btn-xs border-base-300"
+                  >
+                    + Gambar
+                  </button>
+                </div>
+                {images.map((img, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      placeholder="URL gambar..."
+                      value={img.url}
+                      onChange={(e) =>
+                        setImages((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, url: e.target.value } : item
+                          )
+                        )
+                      }
+                      className="input input-bordered input-xs flex-1"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Alt text"
+                      value={img.alt}
+                      onChange={(e) =>
+                        setImages((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, alt: e.target.value } : item
+                          )
+                        )
+                      }
+                      className="input input-bordered input-xs w-28"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setImages((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="btn btn-ghost btn-xs text-error"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="rounded-box border border-base-300 p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-base-content/70">
+                    Varian / SKU ({variants.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setVariants((prev) => [
+                        ...prev,
+                        {
+                          sku: "",
+                          name: "",
+                          price: price || "0",
+                          stock: stock || "0",
+                        },
+                      ])
+                    }
+                    className="btn btn-outline btn-xs border-base-300"
+                  >
+                    + Varian
+                  </button>
+                </div>
+                {variants.map((v, idx) => (
+                  <div key={idx} className="grid grid-cols-12 items-center gap-2">
+                    <input
+                      type="text"
+                      placeholder="SKU"
+                      value={v.sku}
+                      onChange={(e) =>
+                        setVariants((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, sku: e.target.value } : item
+                          )
+                        )
+                      }
+                      className="input input-bordered input-xs col-span-3"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Nama (mis. Merah / 42)"
+                      value={v.name}
+                      onChange={(e) =>
+                        setVariants((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, name: e.target.value } : item
+                          )
+                        )
+                      }
+                      className="input input-bordered input-xs col-span-4"
+                    />
+                    <input
+                      type="number"
+                      placeholder="Harga"
+                      value={v.price}
+                      onChange={(e) =>
+                        setVariants((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, price: e.target.value } : item
+                          )
+                        )
+                      }
+                      className="input input-bordered input-xs col-span-2"
+                    />
+                    <input
+                      type="number"
+                      placeholder="Stok"
+                      value={v.stock}
+                      onChange={(e) =>
+                        setVariants((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, stock: e.target.value } : item
+                          )
+                        )
+                      }
+                      className="input input-bordered input-xs col-span-2"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setVariants((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="btn btn-ghost btn-xs col-span-1 text-error"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-2.5">
                 <input
                   type="checkbox"
                   checked={isFeatured}
                   onChange={(e) => setIsFeatured(e.target.checked)}
                   className="checkbox checkbox-primary checkbox-sm"
                 />
-                <span>Tampilkan di Produk Unggulan</span>
+                <span className="text-sm font-medium">
+                  Tampilkan di Produk Pilihan (Featured)
+                </span>
               </label>
 
-              <button type="submit" className="btn btn-primary btn-block">
-                {editing ? "Simpan Perubahan" : "Tambah Produk"}
-              </button>
+              <div className="modal-action">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="btn btn-ghost btn-sm"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="btn btn-primary btn-sm"
+                >
+                  {saving && <span className="loading loading-spinner loading-xs" />}
+                  {editing ? "Simpan Perubahan" : "Tambah Produk"}
+                </button>
+              </div>
             </form>
           </div>
-          <div className="modal-backdrop" onClick={() => setModalOpen(false)} />
-        </dialog>
+          <div
+            className="modal-backdrop bg-black/40"
+            onClick={() => setModalOpen(false)}
+          />
+        </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(pendingDelete)}
+        title={`Hapus "${pendingDelete?.name}"?`}
+        description="Produk yang sudah pernah dipesan tidak dapat dihapus karena dilindungi oleh integritas riwayat pesanan."
+        confirmLabel="Ya, Hapus"
+        confirmTone="error"
+        loading={saving}
+        onConfirm={confirmDelete}
+        onCancel={() => setPendingDelete(null)}
+      />
     </div>
   );
 }
