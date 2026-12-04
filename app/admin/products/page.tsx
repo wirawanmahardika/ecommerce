@@ -3,6 +3,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Pencil, Plus, Search, Star, Trash2, X } from "lucide-react";
 import ConfirmModal from "@/src/components/admin/ConfirmModal";
+import ImageUploadField from "@/src/components/admin/ImageUploadField";
 import PaginationBar, {
   PaginationMeta,
 } from "@/src/components/admin/PaginationBar";
@@ -113,7 +114,7 @@ export default function AdminProductsPage() {
     setCategoryId(categories[0]?.id ? String(categories[0].id) : "");
     setPrice("");
     setStock("");
-    setImageUrl("/img/shoes1.png");
+    setImageUrl("");
     setIsFeatured(false);
     setImages([]);
     setVariants([]);
@@ -515,18 +516,12 @@ export default function AdminProductsPage() {
                 </div>
               </div>
 
-              <div>
-                <label className="label text-xs font-semibold">
-                  URL Gambar Utama
-                </label>
-                <input
-                  type="text"
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
-                  placeholder="/img/shoes1.png atau /api/files/..."
-                  className="input input-bordered input-sm w-full"
-                />
-              </div>
+              <ImageUploadField
+                folder="products"
+                label="Gambar Utama Produk"
+                value={imageUrl}
+                onChange={setImageUrl}
+              />
 
               <div>
                 <label className="label text-xs font-semibold">Deskripsi</label>
@@ -558,22 +553,21 @@ export default function AdminProductsPage() {
                 </div>
                 {images.map((img, idx) => (
                   <div key={idx} className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      placeholder="URL gambar..."
+                    <ImageUploadField
+                      folder="products"
+                      compact
                       value={img.url}
-                      onChange={(e) =>
+                      onChange={(url) =>
                         setImages((prev) =>
                           prev.map((item, i) =>
-                            i === idx ? { ...item, url: e.target.value } : item
+                            i === idx ? { ...item, url } : item
                           )
                         )
                       }
-                      className="input input-bordered input-xs flex-1"
                     />
                     <input
                       type="text"
-                      placeholder="Alt text"
+                      placeholder="Alt text (opsional)"
                       value={img.alt}
                       onChange={(e) =>
                         setImages((prev) =>
@@ -582,7 +576,7 @@ export default function AdminProductsPage() {
                           )
                         )
                       }
-                      className="input input-bordered input-xs w-28"
+                      className="input input-bordered input-xs flex-1"
                     />
                     <button
                       type="button"

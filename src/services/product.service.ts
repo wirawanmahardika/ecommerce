@@ -24,6 +24,7 @@ import {
   PaginationMeta,
   PaginationParams,
 } from "@/src/lib/response";
+import { cleanupReplacedS3Urls } from "@/src/lib/s3";
 import { slugify } from "@/src/lib/utils";
 
 export interface ProductListFilters {
@@ -232,8 +233,28 @@ export async function updateProduct(
 ) {
   const { images, variants, ...productFields } = input;
 
-  return db.transaction(async (tx) => {
-    const [updated] = await tx
+  const { updated, oldUrls, newUrls } = await db.transaction(async (tx) => {
+    const [existingProduct] = await tx
+      .select({ imageUrl: products.imageUrl })
+      .from(products)
+      .where(eq(products.id, productId))
+      .limit(1);
+
+    if (!existingProduct) {
+      throw new AppError("Produk tidak ditemukan", 404);
+    }
+
+    const existingImages = await tx
+      .select({ url: productImages.url })
+      .from(productImages)
+      .where(eq(productImages.productId, productId));
+
+    const existingVariants = await tx
+      .select({ imageUrl: productVariants.imageUrl })
+      .from(productVariants)
+      .where(eq(productVariants.productId, productId));
+
+    const [saved] = await tx
       .update(products)
       .set({
         ...productFields,
@@ -241,10 +262,6 @@ export async function updateProduct(
       })
       .where(eq(products.id, productId))
       .returning();
-
-    if (!updated) {
-      throw new AppError("Produk tidak ditemukan", 404);
-    }
 
     if (images !== undefined) {
       await tx
@@ -284,11 +301,53 @@ export async function updateProduct(
       }
     }
 
-    return updated;
+    const collectedOldUrls: Array<string | null | undefined> = [];
+    const collectedNewUrls: Array<string | null | undefined> = [];
+
+    if (productFields.imageUrl !== undefined) {
+      collectedOldUrls.push(existingProduct.imageUrl);
+      collectedNewUrls.push(saved.imageUrl);
+    } else {
+      collectedNewUrls.push(saved.imageUrl);
+    }
+
+    if (images !== undefined) {
+      collectedOldUrls.push(...existingImages.map((img) => img.url));
+      collectedNewUrls.push(...images.map((img) => img.url));
+    } else {
+      collectedNewUrls.push(...existingImages.map((img) => img.url));
+    }
+
+    if (variants !== undefined) {
+      collectedOldUrls.push(...existingVariants.map((v) => v.imageUrl));
+      collectedNewUrls.push(...variants.map((v) => v.imageUrl));
+    } else {
+      collectedNewUrls.push(...existingVariants.map((v) => v.imageUrl));
+    }
+
+    return {
+      updated: saved,
+      oldUrls: collectedOldUrls,
+      newUrls: collectedNewUrls,
+    };
   });
+
+  await cleanupReplacedS3Urls(oldUrls, newUrls);
+
+  return updated;
 }
 
 export async function deleteProduct(productId: number) {
+  const existingImages = await db
+    .select({ url: productImages.url })
+    .from(productImages)
+    .where(eq(productImages.productId, productId));
+
+  const existingVariants = await db
+    .select({ imageUrl: productVariants.imageUrl })
+    .from(productVariants)
+    .where(eq(productVariants.productId, productId));
+
   const [deleted] = await db
     .delete(products)
     .where(eq(products.id, productId))
@@ -297,5 +356,15 @@ export async function deleteProduct(productId: number) {
   if (!deleted) {
     throw new AppError("Produk tidak ditemukan", 404);
   }
+
+  await cleanupReplacedS3Urls(
+    [
+      deleted.imageUrl,
+      ...existingImages.map((i) => i.url),
+      ...existingVariants.map((v) => v.imageUrl),
+    ],
+    []
+  );
+
   return deleted;
 }

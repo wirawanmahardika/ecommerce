@@ -54,3 +54,51 @@ export async function deleteFromS3(key: string): Promise<void> {
   const s3 = getS3Client();
   await s3.delete(key);
 }
+
+export function extractS3KeyFromUrl(
+  url: string | null | undefined
+): string | null {
+  if (!url) return null;
+
+  if (url.startsWith("/api/files/")) {
+    const key = url.slice("/api/files/".length).split("?")[0];
+    return key || null;
+  }
+
+  const publicBase = process.env.S3_PUBLIC_URL?.trim().replace(/\/+$/, "");
+  if (publicBase && url.startsWith(`${publicBase}/`)) {
+    const key = url.slice(publicBase.length + 1).split("?")[0];
+    return key || null;
+  }
+
+  return null;
+}
+
+export async function deleteS3ByUrl(
+  url: string | null | undefined
+): Promise<void> {
+  const key = extractS3KeyFromUrl(url);
+  if (!key) return;
+  try {
+    await deleteFromS3(key);
+  } catch (err) {
+    console.error(`Failed to delete S3 object "${key}":`, err);
+  }
+}
+
+export async function cleanupReplacedS3Urls(
+  oldUrls: Array<string | null | undefined>,
+  newUrls: Array<string | null | undefined>
+): Promise<void> {
+  const keepSet = new Set(
+    newUrls.filter((u): u is string => Boolean(u && u.trim()))
+  );
+  const toDelete = Array.from(
+    new Set(
+      oldUrls.filter(
+        (u): u is string => Boolean(u && u.trim() && !keepSet.has(u))
+      )
+    )
+  );
+  await Promise.all(toDelete.map((u) => deleteS3ByUrl(u)));
+}

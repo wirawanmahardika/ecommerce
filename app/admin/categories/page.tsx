@@ -3,6 +3,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { FolderTree, Pencil, Plus, Trash2, X } from "lucide-react";
 import ConfirmModal from "@/src/components/admin/ConfirmModal";
+import ImageUploadField from "@/src/components/admin/ImageUploadField";
 import { useToast } from "@/src/components/admin/ToastProvider";
 
 interface CategoryRow {
@@ -44,7 +45,7 @@ export default function AdminCategoriesPage() {
   const openCreate = () => {
     setEditing(null);
     setName("");
-    setImageUrl("/img/shoes1.png");
+    setImageUrl("");
     setParentId("");
     setModalOpen(true);
   };
@@ -233,15 +234,12 @@ export default function AdminCategoriesPage() {
                 </select>
               </div>
 
-              <div>
-                <label className="label text-xs font-semibold">URL Gambar</label>
-                <input
-                  type="text"
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
-                  className="input input-bordered input-sm w-full"
-                />
-              </div>
+              <ImageUploadField
+                folder="categories"
+                label="Gambar Kategori"
+                value={imageUrl}
+                onChange={setImageUrl}
+              />
 
               <div className="modal-action">
                 <button
