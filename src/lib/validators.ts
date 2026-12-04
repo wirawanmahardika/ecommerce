@@ -35,6 +35,23 @@ export const brandSchema = z.object({
 export const categorySchema = z.object({
   name: z.string().min(1, "Nama kategori wajib diisi").max(120),
   imageUrl: z.string().nullable().optional(),
+  parentId: z.coerce.number().int().positive().nullable().optional(),
+});
+
+export const productImageSchema = z.object({
+  url: z.string().min(1, "URL gambar wajib diisi"),
+  alt: z.string().max(255).nullable().optional(),
+  sortOrder: z.coerce.number().int().min(0).optional(),
+  isPrimary: z.boolean().optional(),
+});
+
+export const productVariantSchema = z.object({
+  sku: z.string().min(1, "SKU varian wajib diisi").max(100),
+  name: z.string().min(1, "Nama varian wajib diisi").max(160),
+  attributes: z.record(z.string(), z.string()).optional(),
+  price: z.coerce.number().int().min(0, "Harga varian tidak boleh negatif"),
+  stock: z.coerce.number().int().min(0, "Stok varian tidak boleh negatif"),
+  imageUrl: z.string().nullable().optional(),
 });
 
 export const productSchema = z.object({
@@ -46,6 +63,8 @@ export const productSchema = z.object({
   stock: z.coerce.number().int().min(0, "Stok tidak boleh negatif"),
   imageUrl: z.string().nullable().optional(),
   isFeatured: z.boolean().optional(),
+  images: z.array(productImageSchema).optional(),
+  variants: z.array(productVariantSchema).optional(),
 });
 
 export const checkoutSchema = z.object({
@@ -58,4 +77,25 @@ export const checkoutSchema = z.object({
       })
     )
     .optional(),
+});
+
+export const orderStatusSchema = z.enum([
+  "pending",
+  "processing",
+  "shipped",
+  "delivered",
+  "completed",
+  "cancelled",
+]);
+
+export const updateOrderStatusSchema = z.object({
+  status: orderStatusSchema,
+});
+
+export const walletTopupSchema = z.object({
+  amount: z.coerce
+    .number()
+    .int("Nominal top up harus berupa bilangan bulat")
+    .min(10000, "Minimal top up Rp 10.000")
+    .max(100_000_000, "Maksimal top up Rp 100.000.000"),
 });

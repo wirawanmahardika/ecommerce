@@ -1,9 +1,30 @@
 import { NextRequest } from "next/server";
-import { eq } from "drizzle-orm";
-import { db, products } from "@/src/db";
 import { requireAdmin } from "@/src/lib/auth";
 import { fail, handleApiError, ok } from "@/src/lib/response";
 import { productSchema } from "@/src/lib/validators";
+import {
+  deleteProduct,
+  getProductById,
+  updateProduct,
+} from "@/src/services/product.service";
+
+export async function GET(
+  _req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const productId = parseInt(id, 10);
+    if (Number.isNaN(productId)) {
+      return fail("ID produk tidak valid", 400);
+    }
+
+    const product = await getProductById(productId);
+    return ok(product);
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
 
 export async function PATCH(
   req: NextRequest,
@@ -15,22 +36,17 @@ export async function PATCH(
   try {
     const { id } = await context.params;
     const productId = parseInt(id, 10);
+    if (Number.isNaN(productId)) {
+      return fail("ID produk tidak valid", 400);
+    }
+
     const body = await req.json();
     const parsed = productSchema.partial().safeParse(body);
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Data tidak valid", 400);
     }
 
-    const [updated] = await db
-      .update(products)
-      .set({
-        ...parsed.data,
-        updatedAt: new Date(),
-      })
-      .where(eq(products.id, productId))
-      .returning();
-
-    if (!updated) return fail("Produk tidak ditemukan", 404);
+    const updated = await updateProduct(productId, parsed.data);
     return ok(updated, "Produk berhasil diperbarui");
   } catch (err) {
     return handleApiError(err);
@@ -47,12 +63,11 @@ export async function DELETE(
   try {
     const { id } = await context.params;
     const productId = parseInt(id, 10);
-    const [deleted] = await db
-      .delete(products)
-      .where(eq(products.id, productId))
-      .returning();
+    if (Number.isNaN(productId)) {
+      return fail("ID produk tidak valid", 400);
+    }
 
-    if (!deleted) return fail("Produk tidak ditemukan", 404);
+    const deleted = await deleteProduct(productId);
     return ok(deleted, "Produk berhasil dihapus");
   } catch (err) {
     return handleApiError(err);

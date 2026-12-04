@@ -1,13 +1,43 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getS3Client } from "@/src/lib/s3";
+import {
+  getPresignedFileUrl,
+  getPublicFileUrl,
+  getS3Client,
+} from "@/src/lib/s3";
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ key: string[] }> }
 ) {
   try {
     const { key } = await context.params;
     const objectKey = key.join("/");
+
+    // Offload media delivery directly to CDN/public bucket if configured
+    if (process.env.S3_PUBLIC_URL?.trim()) {
+      return NextResponse.redirect(getPublicFileUrl(objectKey), {
+        status: 302,
+        headers: {
+          "Cache-Control": "public, max-age=3600",
+        },
+      });
+    }
+
+    // Optional presigned URL redirect to bypass Next.js server bandwidth
+    const usePresigned =
+      req.nextUrl.searchParams.get("mode") === "presigned" ||
+      process.env.S3_USE_PRESIGNED_REDIRECT === "true";
+
+    if (usePresigned) {
+      const presignedUrl = getPresignedFileUrl(objectKey, 3600);
+      return NextResponse.redirect(presignedUrl, {
+        status: 302,
+        headers: {
+          "Cache-Control": "private, max-age=300",
+        },
+      });
+    }
+
     const s3 = getS3Client();
     const s3File = s3.file(objectKey);
 

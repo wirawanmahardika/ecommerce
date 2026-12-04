@@ -1,74 +1,47 @@
 import { NextRequest } from "next/server";
-import { and, asc, desc, eq, gte, ilike, inArray, lte, SQL } from "drizzle-orm";
-import { db, brands, categories, products } from "@/src/db";
 import { requireAdmin } from "@/src/lib/auth";
-import { fail, handleApiError, ok } from "@/src/lib/response";
+import {
+  fail,
+  handleApiError,
+  ok,
+  okPaginated,
+  parsePagination,
+} from "@/src/lib/response";
 import { productSchema } from "@/src/lib/validators";
-import { slugify } from "@/src/lib/utils";
+import { createProduct, listProducts } from "@/src/services/product.service";
+
+function parseIdList(value: string | null): number[] | undefined {
+  if (!value) return undefined;
+  const ids = value
+    .split(",")
+    .map((n) => parseInt(n, 10))
+    .filter((n) => !Number.isNaN(n));
+  return ids.length > 0 ? ids : undefined;
+}
 
 export async function GET(req: NextRequest) {
   try {
     const sp = req.nextUrl.searchParams;
-    const q = sp.get("q");
-    const categoryIds = sp.get("categoryIds");
-    const brandIds = sp.get("brandIds");
-    const minPrice = sp.get("minPrice");
-    const maxPrice = sp.get("maxPrice");
-    const featured = sp.get("featured");
-    const inStock = sp.get("inStock");
-    const sort = sp.get("sort");
+    const pagination = parsePagination(sp, 20, 100);
 
-    const conditions: SQL[] = [];
-    if (q) conditions.push(ilike(products.name, `%${q}%`));
-    if (featured === "true") conditions.push(eq(products.isFeatured, true));
-    if (inStock === "true") conditions.push(gte(products.stock, 1));
-    if (minPrice) conditions.push(gte(products.price, parseInt(minPrice, 10)));
-    if (maxPrice) conditions.push(lte(products.price, parseInt(maxPrice, 10)));
-    if (categoryIds) {
-      const ids = categoryIds
-        .split(",")
-        .map((n) => parseInt(n, 10))
-        .filter((n) => !Number.isNaN(n));
-      if (ids.length > 0) conditions.push(inArray(products.categoryId, ids));
-    }
-    if (brandIds) {
-      const ids = brandIds
-        .split(",")
-        .map((n) => parseInt(n, 10))
-        .filter((n) => !Number.isNaN(n));
-      if (ids.length > 0) conditions.push(inArray(products.brandId, ids));
-    }
+    const minPriceRaw = sp.get("minPrice");
+    const maxPriceRaw = sp.get("maxPrice");
 
-    const orderClause =
-      sort === "price_asc"
-        ? asc(products.price)
-        : sort === "price_desc"
-          ? desc(products.price)
-          : desc(products.createdAt);
+    const { items, meta } = await listProducts(
+      {
+        q: sp.get("q"),
+        categoryIds: parseIdList(sp.get("categoryIds")),
+        brandIds: parseIdList(sp.get("brandIds")),
+        minPrice: minPriceRaw ? parseInt(minPriceRaw, 10) : null,
+        maxPrice: maxPriceRaw ? parseInt(maxPriceRaw, 10) : null,
+        featured: sp.get("featured") === "true",
+        inStock: sp.get("inStock") === "true",
+        sort: sp.get("sort"),
+      },
+      pagination
+    );
 
-    const rows = await db
-      .select({
-        id: products.id,
-        name: products.name,
-        slug: products.slug,
-        description: products.description,
-        price: products.price,
-        stock: products.stock,
-        rating: products.rating,
-        imageUrl: products.imageUrl,
-        isFeatured: products.isFeatured,
-        brandId: products.brandId,
-        categoryId: products.categoryId,
-        brandName: brands.name,
-        categoryName: categories.name,
-      })
-      .from(products)
-      .leftJoin(brands, eq(products.brandId, brands.id))
-      .leftJoin(categories, eq(products.categoryId, categories.id))
-      .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(orderClause);
-
-    return ok(rows);
+    return okPaginated(items, meta);
   } catch (err) {
     return handleApiError(err);
   }
@@ -85,24 +58,7 @@ export async function POST(req: NextRequest) {
       return fail(parsed.error.issues[0]?.message ?? "Data tidak valid", 400);
     }
 
-    const baseSlug = slugify(parsed.data.name);
-    const uniqueSlug = `${baseSlug}-${Date.now().toString(36)}`;
-
-    const [created] = await db
-      .insert(products)
-      .values({
-        name: parsed.data.name,
-        slug: uniqueSlug,
-        description: parsed.data.description ?? null,
-        brandId: parsed.data.brandId,
-        categoryId: parsed.data.categoryId,
-        price: parsed.data.price,
-        stock: parsed.data.stock,
-        imageUrl: parsed.data.imageUrl ?? null,
-        isFeatured: parsed.data.isFeatured ?? false,
-      })
-      .returning();
-
+    const created = await createProduct(parsed.data);
     return ok(created, "Produk berhasil ditambahkan", 201);
   } catch (err) {
     return handleApiError(err);

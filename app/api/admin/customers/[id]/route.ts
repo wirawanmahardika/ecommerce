@@ -1,8 +1,9 @@
 import { NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
-import { db, users, wallets } from "@/src/db";
+import { db, users } from "@/src/db";
 import { requireAdmin } from "@/src/lib/auth";
 import { fail, handleApiError, ok } from "@/src/lib/response";
+import { updateCustomerAccount } from "@/src/services/wallet.service";
 
 export async function PATCH(
   req: NextRequest,
@@ -15,19 +16,12 @@ export async function PATCH(
     const { id } = await context.params;
     const { role, balance } = await req.json();
 
-    if (role === "user" || role === "admin") {
-      await db
-        .update(users)
-        .set({ role, updatedAt: new Date() })
-        .where(eq(users.id, id));
-    }
-
-    if (typeof balance === "number" && balance >= 0) {
-      await db
-        .update(wallets)
-        .set({ balance, updatedAt: new Date() })
-        .where(eq(wallets.userId, id));
-    }
+    await updateCustomerAccount({
+      customerId: id,
+      role,
+      balance,
+      adminUsername: auth.user.username,
+    });
 
     return ok(null, "Data customer diperbarui");
   } catch (err) {

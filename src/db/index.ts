@@ -11,17 +11,27 @@ export const relations = defineRelations(schema, (r) => ({
     }),
     orders: r.many.orders(),
     cartItems: r.many.cartItems(),
+    walletTransactions: r.many.walletTransactions(),
   },
   wallets: {
     user: r.one.users({
       from: r.wallets.userId,
       to: r.users.id,
     }),
+    transactions: r.many.walletTransactions(),
   },
   brands: {
     products: r.many.products(),
   },
   categories: {
+    parent: r.one.categories({
+      from: r.categories.parentId,
+      to: r.categories.id,
+      alias: "category_hierarchy",
+    }),
+    children: r.many.categories({
+      alias: "category_hierarchy",
+    }),
     products: r.many.products(),
   },
   products: {
@@ -33,8 +43,22 @@ export const relations = defineRelations(schema, (r) => ({
       from: r.products.categoryId,
       to: r.categories.id,
     }),
+    images: r.many.productImages(),
+    variants: r.many.productVariants(),
     orderItems: r.many.orderItems(),
     cartItems: r.many.cartItems(),
+  },
+  productImages: {
+    product: r.one.products({
+      from: r.productImages.productId,
+      to: r.products.id,
+    }),
+  },
+  productVariants: {
+    product: r.one.products({
+      from: r.productVariants.productId,
+      to: r.products.id,
+    }),
   },
   cartItems: {
     user: r.one.users({
@@ -52,6 +76,7 @@ export const relations = defineRelations(schema, (r) => ({
       to: r.users.id,
     }),
     items: r.many.orderItems(),
+    walletTransactions: r.many.walletTransactions(),
   },
   orderItems: {
     order: r.one.orders({
@@ -61,6 +86,20 @@ export const relations = defineRelations(schema, (r) => ({
     product: r.one.products({
       from: r.orderItems.productId,
       to: r.products.id,
+    }),
+  },
+  walletTransactions: {
+    wallet: r.one.wallets({
+      from: r.walletTransactions.walletId,
+      to: r.wallets.id,
+    }),
+    user: r.one.users({
+      from: r.walletTransactions.userId,
+      to: r.users.id,
+    }),
+    order: r.one.orders({
+      from: r.walletTransactions.orderId,
+      to: r.orders.id,
     }),
   },
 }));

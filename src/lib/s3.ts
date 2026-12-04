@@ -17,6 +17,20 @@ export function getS3Client(): S3Client {
   return globalForS3.s3;
 }
 
+export function getPublicFileUrl(key: string): string {
+  const cleanKey = key.replace(/^\/+/, "");
+  const publicBase = process.env.S3_PUBLIC_URL?.trim();
+  if (publicBase) {
+    return `${publicBase.replace(/\/+$/, "")}/${cleanKey}`;
+  }
+  return `/api/files/${cleanKey}`;
+}
+
+export function getPresignedFileUrl(key: string, expiresIn = 3600): string {
+  const s3 = getS3Client();
+  return s3.presign(key.replace(/^\/+/, ""), { expiresIn });
+}
+
 export async function uploadToS3(
   file: File,
   folder: "products" | "categories" | "brands" | "avatars"
@@ -32,7 +46,7 @@ export async function uploadToS3(
 
   return {
     key,
-    url: `/api/files/${key}`,
+    url: getPublicFileUrl(key),
   };
 }
 

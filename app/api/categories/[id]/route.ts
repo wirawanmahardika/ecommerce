@@ -16,10 +16,29 @@ export async function PATCH(
   try {
     const { id } = await context.params;
     const catId = parseInt(id, 10);
+    if (Number.isNaN(catId)) {
+      return fail("ID kategori tidak valid", 400);
+    }
+
     const body = await req.json();
     const parsed = categorySchema.safeParse(body);
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Data tidak valid", 400);
+    }
+
+    if (parsed.data.parentId === catId) {
+      return fail("Kategori tidak boleh menjadi induk bagi dirinya sendiri", 400);
+    }
+
+    if (parsed.data.parentId) {
+      const [parent] = await db
+        .select({ id: categories.id })
+        .from(categories)
+        .where(eq(categories.id, parsed.data.parentId))
+        .limit(1);
+      if (!parent) {
+        return fail("Kategori induk tidak ditemukan", 404);
+      }
     }
 
     const [updated] = await db
@@ -28,6 +47,7 @@ export async function PATCH(
         name: parsed.data.name,
         slug: slugify(parsed.data.name),
         imageUrl: parsed.data.imageUrl ?? null,
+        parentId: parsed.data.parentId ?? null,
       })
       .where(eq(categories.id, catId))
       .returning();
@@ -49,6 +69,10 @@ export async function DELETE(
   try {
     const { id } = await context.params;
     const catId = parseInt(id, 10);
+    if (Number.isNaN(catId)) {
+      return fail("ID kategori tidak valid", 400);
+    }
+
     const [deleted] = await db
       .delete(categories)
       .where(eq(categories.id, catId))

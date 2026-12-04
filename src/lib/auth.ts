@@ -4,11 +4,20 @@ import { fail } from "./response";
 
 export const SESSION_COOKIE_NAME = "shop_session";
 
+const DEV_FALLBACK_JWT_SECRET =
+  "tokosedia-dev-only-jwt-secret-key-do-not-use-in-prod";
+
 function getSecretKey() {
-  const secret =
-    process.env.JWT_SECRET ??
-    "tokosedia-super-secret-jwt-key-change-in-production";
-  return new TextEncoder().encode(secret);
+  const secret = process.env.JWT_SECRET;
+  if (process.env.NODE_ENV === "production") {
+    if (!secret || secret.length < 32) {
+      throw new Error(
+        "JWT_SECRET environment variable must be set and at least 32 characters in production"
+      );
+    }
+    return new TextEncoder().encode(secret);
+  }
+  return new TextEncoder().encode(secret || DEV_FALLBACK_JWT_SECRET);
 }
 
 export interface SessionUser {

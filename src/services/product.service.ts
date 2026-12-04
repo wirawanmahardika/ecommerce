@@ -1,0 +1,301 @@
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  lte,
+  SQL,
+} from "drizzle-orm";
+import {
+  db,
+  brands,
+  categories,
+  productImages,
+  products,
+  productVariants,
+} from "@/src/db";
+import {
+  AppError,
+  buildPaginationMeta,
+  PaginationMeta,
+  PaginationParams,
+} from "@/src/lib/response";
+import { slugify } from "@/src/lib/utils";
+
+export interface ProductListFilters {
+  q?: string | null;
+  categoryIds?: number[];
+  brandIds?: number[];
+  minPrice?: number | null;
+  maxPrice?: number | null;
+  featured?: boolean;
+  inStock?: boolean;
+  sort?: string | null;
+}
+
+export interface ProductImageInput {
+  url: string;
+  alt?: string | null;
+  sortOrder?: number;
+  isPrimary?: boolean;
+}
+
+export interface ProductVariantInput {
+  sku: string;
+  name: string;
+  attributes?: Record<string, string>;
+  price: number;
+  stock: number;
+  imageUrl?: string | null;
+}
+
+export interface CreateProductInput {
+  name: string;
+  description?: string | null;
+  brandId: number;
+  categoryId: number;
+  price: number;
+  stock: number;
+  imageUrl?: string | null;
+  isFeatured?: boolean;
+  images?: ProductImageInput[];
+  variants?: ProductVariantInput[];
+}
+
+export type UpdateProductInput = Partial<CreateProductInput>;
+
+export async function listProducts(
+  filters: ProductListFilters,
+  pagination: PaginationParams
+): Promise<{
+  items: Array<{
+    id: number;
+    name: string;
+    slug: string;
+    description: string | null;
+    price: number;
+    stock: number;
+    rating: string | null;
+    imageUrl: string | null;
+    isFeatured: boolean;
+    brandId: number;
+    categoryId: number;
+    brandName: string | null;
+    categoryName: string | null;
+  }>;
+  meta: PaginationMeta;
+}> {
+  const conditions: SQL[] = [];
+
+  if (filters.q) conditions.push(ilike(products.name, `%${filters.q}%`));
+  if (filters.featured) conditions.push(eq(products.isFeatured, true));
+  if (filters.inStock) conditions.push(gte(products.stock, 1));
+  if (filters.minPrice != null && Number.isFinite(filters.minPrice)) {
+    conditions.push(gte(products.price, filters.minPrice));
+  }
+  if (filters.maxPrice != null && Number.isFinite(filters.maxPrice)) {
+    conditions.push(lte(products.price, filters.maxPrice));
+  }
+  if (filters.categoryIds && filters.categoryIds.length > 0) {
+    conditions.push(inArray(products.categoryId, filters.categoryIds));
+  }
+  if (filters.brandIds && filters.brandIds.length > 0) {
+    conditions.push(inArray(products.brandId, filters.brandIds));
+  }
+
+  const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+  const orderClause =
+    filters.sort === "price_asc"
+      ? asc(products.price)
+      : filters.sort === "price_desc"
+        ? desc(products.price)
+        : desc(products.createdAt);
+
+  const [countResult, rows] = await Promise.all([
+    db.select({ total: count() }).from(products).where(whereClause),
+    db
+      .select({
+        id: products.id,
+        name: products.name,
+        slug: products.slug,
+        description: products.description,
+        price: products.price,
+        stock: products.stock,
+        rating: products.rating,
+        imageUrl: products.imageUrl,
+        isFeatured: products.isFeatured,
+        brandId: products.brandId,
+        categoryId: products.categoryId,
+        brandName: brands.name,
+        categoryName: categories.name,
+      })
+      .from(products)
+      .leftJoin(brands, eq(products.brandId, brands.id))
+      .leftJoin(categories, eq(products.categoryId, categories.id))
+      .where(whereClause)
+      .orderBy(orderClause)
+      .limit(pagination.limit)
+      .offset(pagination.offset),
+  ]);
+
+  const total = Number(countResult[0]?.total ?? 0);
+  return {
+    items: rows,
+    meta: buildPaginationMeta(total, pagination.page, pagination.limit),
+  };
+}
+
+export async function getProductById(productId: number) {
+  const product = await db.query.products.findFirst({
+    where: { id: productId },
+    with: {
+      brand: true,
+      category: true,
+      images: {
+        orderBy: { sortOrder: "asc" },
+      },
+      variants: {
+        orderBy: { id: "asc" },
+      },
+    },
+  });
+
+  if (!product) {
+    throw new AppError("Produk tidak ditemukan", 404);
+  }
+  return product;
+}
+
+export async function createProduct(input: CreateProductInput) {
+  const baseSlug = slugify(input.name);
+  const uniqueSlug = `${baseSlug}-${Date.now().toString(36)}`;
+
+  const primaryImage =
+    input.imageUrl ??
+    input.images?.find((img) => img.isPrimary)?.url ??
+    input.images?.[0]?.url ??
+    null;
+
+  return db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(products)
+      .values({
+        name: input.name,
+        slug: uniqueSlug,
+        description: input.description ?? null,
+        brandId: input.brandId,
+        categoryId: input.categoryId,
+        price: input.price,
+        stock: input.stock,
+        imageUrl: primaryImage,
+        isFeatured: input.isFeatured ?? false,
+      })
+      .returning();
+
+    if (input.images && input.images.length > 0) {
+      await tx.insert(productImages).values(
+        input.images.map((img, idx) => ({
+          productId: created.id,
+          url: img.url,
+          alt: img.alt ?? null,
+          sortOrder: img.sortOrder ?? idx,
+          isPrimary: img.isPrimary ?? idx === 0,
+        }))
+      );
+    }
+
+    if (input.variants && input.variants.length > 0) {
+      await tx.insert(productVariants).values(
+        input.variants.map((v) => ({
+          productId: created.id,
+          sku: v.sku,
+          name: v.name,
+          attributes: v.attributes ?? {},
+          price: v.price,
+          stock: v.stock,
+          imageUrl: v.imageUrl ?? null,
+        }))
+      );
+    }
+
+    return created;
+  });
+}
+
+export async function updateProduct(
+  productId: number,
+  input: UpdateProductInput
+) {
+  const { images, variants, ...productFields } = input;
+
+  return db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(products)
+      .set({
+        ...productFields,
+        updatedAt: new Date(),
+      })
+      .where(eq(products.id, productId))
+      .returning();
+
+    if (!updated) {
+      throw new AppError("Produk tidak ditemukan", 404);
+    }
+
+    if (images !== undefined) {
+      await tx
+        .delete(productImages)
+        .where(eq(productImages.productId, productId));
+
+      if (images.length > 0) {
+        await tx.insert(productImages).values(
+          images.map((img, idx) => ({
+            productId,
+            url: img.url,
+            alt: img.alt ?? null,
+            sortOrder: img.sortOrder ?? idx,
+            isPrimary: img.isPrimary ?? idx === 0,
+          }))
+        );
+      }
+    }
+
+    if (variants !== undefined) {
+      await tx
+        .delete(productVariants)
+        .where(eq(productVariants.productId, productId));
+
+      if (variants.length > 0) {
+        await tx.insert(productVariants).values(
+          variants.map((v) => ({
+            productId,
+            sku: v.sku,
+            name: v.name,
+            attributes: v.attributes ?? {},
+            price: v.price,
+            stock: v.stock,
+            imageUrl: v.imageUrl ?? null,
+          }))
+        );
+      }
+    }
+
+    return updated;
+  });
+}
+
+export async function deleteProduct(productId: number) {
+  const [deleted] = await db
+    .delete(products)
+    .where(eq(products.id, productId))
+    .returning();
+
+  if (!deleted) {
+    throw new AppError("Produk tidak ditemukan", 404);
+  }
+  return deleted;
+}

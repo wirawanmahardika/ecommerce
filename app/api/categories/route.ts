@@ -1,18 +1,42 @@
 import { NextRequest } from "next/server";
-import { asc } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { db, categories } from "@/src/db";
 import { requireAdmin } from "@/src/lib/auth";
 import { fail, handleApiError, ok } from "@/src/lib/response";
 import { categorySchema } from "@/src/lib/validators";
 import { slugify } from "@/src/lib/utils";
 
-export async function GET() {
+type CategoryRow = typeof categories.$inferSelect;
+interface CategoryTreeNode extends CategoryRow {
+  children: CategoryTreeNode[];
+}
+
+function buildCategoryTree(rows: CategoryRow[]): CategoryTreeNode[] {
+  const map = new Map<number, CategoryTreeNode>();
+  for (const row of rows) {
+    map.set(row.id, { ...row, children: [] });
+  }
+
+  const roots: CategoryTreeNode[] = [];
+  for (const node of map.values()) {
+    if (node.parentId && map.has(node.parentId)) {
+      map.get(node.parentId)!.children.push(node);
+    } else {
+      roots.push(node);
+    }
+  }
+  return roots;
+}
+
+export async function GET(req: NextRequest) {
   try {
+    const asTree = req.nextUrl.searchParams.get("tree") === "true";
     const data = await db
       .select()
       .from(categories)
       .orderBy(asc(categories.name));
-    return ok(data);
+
+    return ok(asTree ? buildCategoryTree(data) : data);
   } catch (err) {
     return handleApiError(err);
   }
@@ -29,12 +53,24 @@ export async function POST(req: NextRequest) {
       return fail(parsed.error.issues[0]?.message ?? "Data tidak valid", 400);
     }
 
+    if (parsed.data.parentId) {
+      const [parent] = await db
+        .select({ id: categories.id })
+        .from(categories)
+        .where(eq(categories.id, parsed.data.parentId))
+        .limit(1);
+      if (!parent) {
+        return fail("Kategori induk tidak ditemukan", 404);
+      }
+    }
+
     const [created] = await db
       .insert(categories)
       .values({
         name: parsed.data.name,
         slug: slugify(parsed.data.name),
         imageUrl: parsed.data.imageUrl ?? null,
+        parentId: parsed.data.parentId ?? null,
       })
       .returning();
 
