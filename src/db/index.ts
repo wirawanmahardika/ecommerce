@@ -12,6 +12,17 @@ export const relations = defineRelations(schema, (r) => ({
     orders: r.many.orders(),
     cartItems: r.many.cartItems(),
     walletTransactions: r.many.walletTransactions(),
+    addresses: r.many.userAddresses(),
+    reviews: r.many.productReviews(),
+  },
+  userAddresses: {
+    user: r.one.users({
+      from: r.userAddresses.userId,
+      to: r.users.id,
+    }),
+  },
+  vouchers: {
+    orders: r.many.orders(),
   },
   wallets: {
     user: r.one.users({
@@ -47,6 +58,7 @@ export const relations = defineRelations(schema, (r) => ({
     variants: r.many.productVariants(),
     orderItems: r.many.orderItems(),
     cartItems: r.many.cartItems(),
+    reviews: r.many.productReviews(),
   },
   productImages: {
     product: r.one.products({
@@ -59,6 +71,8 @@ export const relations = defineRelations(schema, (r) => ({
       from: r.productVariants.productId,
       to: r.products.id,
     }),
+    cartItems: r.many.cartItems(),
+    orderItems: r.many.orderItems(),
   },
   cartItems: {
     user: r.one.users({
@@ -69,14 +83,24 @@ export const relations = defineRelations(schema, (r) => ({
       from: r.cartItems.productId,
       to: r.products.id,
     }),
+    variant: r.one.productVariants({
+      from: r.cartItems.variantId,
+      to: r.productVariants.id,
+    }),
   },
   orders: {
     user: r.one.users({
       from: r.orders.userId,
       to: r.users.id,
     }),
+    voucher: r.one.vouchers({
+      from: r.orders.voucherId,
+      to: r.vouchers.id,
+    }),
     items: r.many.orderItems(),
     walletTransactions: r.many.walletTransactions(),
+    reviews: r.many.productReviews(),
+    statusHistory: r.many.orderStatusHistory(),
   },
   orderItems: {
     order: r.one.orders({
@@ -86,6 +110,10 @@ export const relations = defineRelations(schema, (r) => ({
     product: r.one.products({
       from: r.orderItems.productId,
       to: r.products.id,
+    }),
+    variant: r.one.productVariants({
+      from: r.orderItems.variantId,
+      to: r.productVariants.id,
     }),
   },
   walletTransactions: {
@@ -100,6 +128,30 @@ export const relations = defineRelations(schema, (r) => ({
     order: r.one.orders({
       from: r.walletTransactions.orderId,
       to: r.orders.id,
+    }),
+  },
+  productReviews: {
+    product: r.one.products({
+      from: r.productReviews.productId,
+      to: r.products.id,
+    }),
+    user: r.one.users({
+      from: r.productReviews.userId,
+      to: r.users.id,
+    }),
+    order: r.one.orders({
+      from: r.productReviews.orderId,
+      to: r.orders.id,
+    }),
+  },
+  orderStatusHistory: {
+    order: r.one.orders({
+      from: r.orderStatusHistory.orderId,
+      to: r.orders.id,
+    }),
+    actor: r.one.users({
+      from: r.orderStatusHistory.actorId,
+      to: r.users.id,
     }),
   },
 }));

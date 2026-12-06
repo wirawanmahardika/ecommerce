@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, Eye, Search, Trash2, X } from "lucide-react";
+import { Clock, Download, Eye, Search, Trash2, Truck, X } from "lucide-react";
 import ConfirmModal from "@/src/components/admin/ConfirmModal";
 import PaginationBar, {
   PaginationMeta,
@@ -14,22 +14,37 @@ interface OrderItem {
   id: number;
   productName?: string;
   productImageUrl?: string | null;
+  variantName?: string | null;
+  variantSku?: string | null;
   quantity: number;
   unitPrice: number;
   totalPrice: number;
   product?: { name: string; imageUrl: string | null } | null;
 }
 
+interface OrderStatusHistoryItem {
+  id: number;
+  status: string;
+  note: string | null;
+  actorName: string | null;
+  createdAt: string;
+}
+
 interface OrderRow {
   id: number;
   status: string;
+  voucherCode?: string | null;
+  discountAmount?: number;
   subtotal: number;
   shippingFee: number;
   totalAmount: number;
   shippingAddress: string;
+  courier?: string | null;
+  trackingNumber?: string | null;
   createdAt: string;
   user?: { username: string; fullname: string; email: string } | null;
   items: OrderItem[];
+  statusHistory?: OrderStatusHistoryItem[];
 }
 
 const STATUS_TABS = [
@@ -61,6 +76,9 @@ export default function AdminOrdersPage() {
   const [loading, setLoading] = useState(true);
 
   const [detailOrder, setDetailOrder] = useState<OrderRow | null>(null);
+  const [pendingShip, setPendingShip] = useState<OrderRow | null>(null);
+  const [shipCourier, setShipCourier] = useState("JNE");
+  const [shipTrackingNumber, setShipTrackingNumber] = useState("");
   const [pendingCancel, setPendingCancel] = useState<OrderRow | null>(null);
   const [pendingDelete, setPendingDelete] = useState<OrderRow | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -99,13 +117,17 @@ export default function AdminOrdersPage() {
     );
   }, [orders, search]);
 
-  const executeStatusUpdate = async (orderId: number, status: string) => {
+  const executeStatusUpdate = async (
+    orderId: number,
+    status: string,
+    extra?: { courier?: string; trackingNumber?: string }
+  ) => {
     setSubmitting(true);
     try {
       const res = await fetch(`/api/orders/${orderId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, ...extra }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -115,13 +137,16 @@ export default function AdminOrdersPage() {
       toast(
         status === "cancelled"
           ? `Pesanan #${orderId} dibatalkan, stok & saldo wallet dikembalikan`
-          : `Status pesanan #${orderId} diubah ke ${status}`,
+          : status === "shipped"
+            ? `Pesanan #${orderId} dikirim${extra?.trackingNumber ? ` (Resi: ${extra.trackingNumber})` : ""}`
+            : `Status pesanan #${orderId} diubah ke ${status}`,
         "success"
       );
       loadOrders();
     } finally {
       setSubmitting(false);
       setPendingCancel(null);
+      setPendingShip(null);
     }
   };
 
@@ -129,6 +154,12 @@ export default function AdminOrdersPage() {
     if (nextStatus === order.status) return;
     if (nextStatus === "cancelled") {
       setPendingCancel(order);
+      return;
+    }
+    if (nextStatus === "shipped") {
+      setShipCourier(order.courier || "JNE");
+      setShipTrackingNumber(order.trackingNumber || "");
+      setPendingShip(order);
       return;
     }
     executeStatusUpdate(order.id, nextStatus);
@@ -377,6 +408,20 @@ export default function AdminOrdersPage() {
                   <span className="text-base-content/60">Alamat Pengiriman:</span>{" "}
                   {detailOrder.shippingAddress}
                 </p>
+                {(detailOrder.courier || detailOrder.trackingNumber) && (
+                  <p className="flex items-center gap-1.5">
+                    <Truck className="h-3.5 w-3.5 text-primary" />
+                    <span className="text-base-content/60">Pengiriman:</span>{" "}
+                    <span className="font-semibold">
+                      {detailOrder.courier || "-"}
+                    </span>
+                    {detailOrder.trackingNumber && (
+                      <span className="badge badge-soft badge-primary badge-xs font-mono">
+                        {detailOrder.trackingNumber}
+                      </span>
+                    )}
+                  </p>
+                )}
                 <p className="text-xs text-base-content/60">
                   Dibuat pada {formatDate(detailOrder.createdAt)}
                 </p>
@@ -403,6 +448,12 @@ export default function AdminOrdersPage() {
                         />
                         <div>
                           <p className="font-medium">{name}</p>
+                          {item.variantName && (
+                            <p className="text-xs text-primary">
+                              Varian: {item.variantName}
+                              {item.variantSku ? ` (${item.variantSku})` : ""}
+                            </p>
+                          )}
                           <p className="text-xs text-base-content/60">
                             {item.quantity} x {formatCurrency(item.unitPrice)}
                           </p>
@@ -421,6 +472,17 @@ export default function AdminOrdersPage() {
                   <span>Subtotal</span>
                   <span>{formatCurrency(detailOrder.subtotal ?? 0)}</span>
                 </div>
+                {(detailOrder.discountAmount ?? 0) > 0 && (
+                  <div className="flex justify-between text-success">
+                    <span>
+                      Diskon Voucher
+                      {detailOrder.voucherCode
+                        ? ` (${detailOrder.voucherCode})`
+                        : ""}
+                    </span>
+                    <span>-{formatCurrency(detailOrder.discountAmount ?? 0)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-base-content/70">
                   <span>Ongkos Kirim</span>
                   <span>{formatCurrency(detailOrder.shippingFee ?? 0)}</span>
@@ -432,11 +494,125 @@ export default function AdminOrdersPage() {
                   </span>
                 </div>
               </div>
+
+              {detailOrder.statusHistory &&
+                detailOrder.statusHistory.length > 0 && (
+                  <div className="space-y-2 border-t border-base-200 pt-3">
+                    <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-base-content/70">
+                      <Clock className="h-3.5 w-3.5 text-primary" />
+                      Timeline Status Pesanan
+                    </p>
+                    <ol className="space-y-2 border-l-2 border-primary/30 pl-3 text-xs">
+                      {detailOrder.statusHistory.map((h) => (
+                        <li key={h.id} className="space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold capitalize">
+                              {h.status}
+                            </span>
+                            {h.actorName && (
+                              <span className="text-base-content/60">
+                                oleh @{h.actorName}
+                              </span>
+                            )}
+                            <span className="text-[11px] text-base-content/50">
+                              {formatDate(h.createdAt)}
+                            </span>
+                          </div>
+                          {h.note && (
+                            <p className="text-base-content/70">{h.note}</p>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
             </div>
           </div>
           <div
             className="modal-backdrop bg-black/40"
             onClick={() => setDetailOrder(null)}
+          />
+        </div>
+      )}
+
+      {pendingShip && (
+        <div className="modal modal-open">
+          <div className="modal-box max-w-md">
+            <div className="flex items-center justify-between border-b border-base-200 pb-3">
+              <div className="flex items-center gap-2">
+                <Truck className="h-5 w-5 text-primary" />
+                <h3 className="text-lg font-bold">
+                  Kirim Pesanan #{pendingShip.id}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingShip(null)}
+                className="btn btn-ghost btn-square btn-sm"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                executeStatusUpdate(pendingShip.id, "shipped", {
+                  courier: shipCourier,
+                  trackingNumber: shipTrackingNumber,
+                });
+              }}
+              className="mt-4 space-y-4"
+            >
+              <fieldset className="fieldset">
+                <legend className="fieldset-legend text-xs">Kurir Pengiriman</legend>
+                <select
+                  value={shipCourier}
+                  onChange={(e) => setShipCourier(e.target.value)}
+                  className="select select-bordered select-sm w-full"
+                >
+                  <option value="JNE">JNE</option>
+                  <option value="J&T Express">J&T Express</option>
+                  <option value="SiCepat">SiCepat</option>
+                  <option value="AnterAja">AnterAja</option>
+                  <option value="Pos Indonesia">Pos Indonesia</option>
+                  <option value="GoSend">GoSend</option>
+                </select>
+              </fieldset>
+
+              <fieldset className="fieldset">
+                <legend className="fieldset-legend text-xs">Nomor Resi</legend>
+                <input
+                  type="text"
+                  required
+                  value={shipTrackingNumber}
+                  onChange={(e) => setShipTrackingNumber(e.target.value)}
+                  placeholder="Contoh: JNE123456789ID"
+                  className="input input-bordered input-sm w-full font-mono"
+                />
+              </fieldset>
+
+              <div className="modal-action">
+                <button
+                  type="button"
+                  onClick={() => setPendingShip(null)}
+                  className="btn btn-ghost btn-sm"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting || !shipTrackingNumber.trim()}
+                  className="btn btn-primary btn-sm"
+                >
+                  {submitting ? "Menyimpan..." : "Konfirmasi Pengiriman"}
+                </button>
+              </div>
+            </form>
+          </div>
+          <div
+            className="modal-backdrop bg-black/40"
+            onClick={() => setPendingShip(null)}
           />
         </div>
       )}
@@ -453,6 +629,88 @@ export default function AdminOrdersPage() {
         }
         onCancel={() => setPendingCancel(null)}
       />
+
+      {pendingShip && (
+        <div className="modal modal-open">
+          <div className="modal-box max-w-md">
+            <div className="flex items-center justify-between border-b border-base-200 pb-3">
+              <div className="flex items-center gap-2">
+                <Truck className="h-5 w-5 text-primary" />
+                <h3 className="text-lg font-bold">
+                  Kirim Pesanan #{pendingShip.id}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingShip(null)}
+                className="btn btn-ghost btn-square btn-sm"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                executeStatusUpdate(pendingShip.id, "shipped", {
+                  courier: shipCourier,
+                  trackingNumber: shipTrackingNumber,
+                });
+              }}
+              className="mt-4 space-y-4"
+            >
+              <fieldset className="fieldset">
+                <legend className="fieldset-legend text-xs">Kurir Pengiriman</legend>
+                <select
+                  value={shipCourier}
+                  onChange={(e) => setShipCourier(e.target.value)}
+                  className="select select-bordered select-sm w-full"
+                >
+                  <option value="JNE">JNE</option>
+                  <option value="J&T Express">J&T Express</option>
+                  <option value="SiCepat">SiCepat</option>
+                  <option value="AnterAja">AnterAja</option>
+                  <option value="Pos Indonesia">Pos Indonesia</option>
+                  <option value="GoSend">GoSend</option>
+                </select>
+              </fieldset>
+
+              <fieldset className="fieldset">
+                <legend className="fieldset-legend text-xs">Nomor Resi</legend>
+                <input
+                  type="text"
+                  required
+                  value={shipTrackingNumber}
+                  onChange={(e) => setShipTrackingNumber(e.target.value)}
+                  placeholder="Contoh: JNE123456789ID"
+                  className="input input-bordered input-sm w-full font-mono"
+                />
+              </fieldset>
+
+              <div className="modal-action">
+                <button
+                  type="button"
+                  onClick={() => setPendingShip(null)}
+                  className="btn btn-ghost btn-sm"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting || !shipTrackingNumber.trim()}
+                  className="btn btn-primary btn-sm"
+                >
+                  {submitting ? "Menyimpan..." : "Konfirmasi Pengiriman"}
+                </button>
+              </div>
+            </form>
+          </div>
+          <div
+            className="modal-backdrop bg-black/40"
+            onClick={() => setPendingShip(null)}
+          />
+        </div>
+      )}
 
       <ConfirmModal
         open={Boolean(pendingDelete)}

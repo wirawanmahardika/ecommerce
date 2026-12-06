@@ -3,7 +3,15 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
+import {
+  MapPin,
+  Minus,
+  Plus,
+  ShoppingBag,
+  TicketPercent,
+  Trash2,
+  X,
+} from "lucide-react";
 import Navbar from "@/src/components/store/Navbar";
 import Footer from "@/src/components/store/Footer";
 import { formatCurrency } from "@/src/lib/utils";
@@ -11,81 +19,174 @@ import { formatCurrency } from "@/src/lib/utils";
 interface CartItemRow {
   id: number;
   productId: number;
+  variantId: number | null;
   quantity: number;
   name: string;
+  slug: string;
+  variantName: string | null;
+  variantSku: string | null;
   price: number;
   stock: number;
   imageUrl: string | null;
 }
 
+interface SavedAddress {
+  id: number;
+  label: string;
+  recipientName: string;
+  phone: string;
+  addressLine: string;
+  city: string;
+  postalCode: string;
+  isDefault: boolean;
+}
+
+interface AppliedVoucher {
+  id: number;
+  code: string;
+  description: string | null;
+  discountAmount: number;
+}
+
 export default function CartPage() {
   const [items, setItems] = useState<CartItemRow[]>([]);
+  const [addresses, setAddresses] = useState<SavedAddress[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<number | "manual">(
+    "manual"
+  );
   const [balance, setBalance] = useState<number>(0);
   const [shippingAddress, setShippingAddress] = useState("");
+  const [voucherInput, setVoucherInput] = useState("");
+  const [appliedVoucher, setAppliedVoucher] = useState<AppliedVoucher | null>(
+    null
+  );
+  const [applyingVoucher, setApplyingVoucher] = useState(false);
+  const [voucherMsg, setVoucherMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [checkingOut, setCheckingOut] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const router = useRouter();
 
-  const loadCart = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [meRes, cartRes] = await Promise.all([
-        fetch("/api/auth/me"),
-        fetch("/api/cart"),
-      ]);
-      const meJson = await meRes.json();
-      if (!meJson.data) {
-        router.push("/login");
-        return;
-      }
-      setBalance(meJson.data.balance ?? 0);
+  const loadCart = useCallback(() => {
+    Promise.all([
+      fetch("/api/auth/me"),
+      fetch("/api/cart"),
+      fetch("/api/addresses"),
+    ])
+      .then(async ([meRes, cartRes, addrRes]) => {
+        const meJson = await meRes.json();
+        if (!meJson.data) {
+          router.push("/login");
+          return;
+        }
+        setBalance(meJson.data.balance ?? 0);
 
-      if (cartRes.ok) {
-        const cartJson = await cartRes.json();
-        setItems(cartJson.data ?? []);
-      }
-    } finally {
-      setLoading(false);
-    }
+        if (cartRes.ok) {
+          const cartJson = await cartRes.json();
+          setItems(cartJson.data ?? []);
+        }
+
+        if (addrRes.ok) {
+          const addrJson = await addrRes.json();
+          const addrList = (addrJson.data ?? []) as SavedAddress[];
+          setAddresses(addrList);
+          setSelectedAddressId((prev) => {
+            if (prev !== "manual" && addrList.some((a) => a.id === prev)) {
+              return prev;
+            }
+            const defaultAddr = addrList.find((a) => a.isDefault) ?? addrList[0];
+            return defaultAddr ? defaultAddr.id : "manual";
+          });
+        }
+      })
+      .finally(() => {
+        setLoading(false);
+      });
   }, [router]);
 
   useEffect(() => {
     loadCart();
   }, [loadCart]);
 
-  const updateQty = async (productId: number, quantity: number) => {
+  const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+  const discountAmount = appliedVoucher
+    ? Math.min(appliedVoucher.discountAmount, subtotal)
+    : 0;
+  const shippingFee = items.length > 0 ? 15000 : 0;
+  const total = Math.max(0, subtotal - discountAmount) + shippingFee;
+  const cartCount = items.reduce((sum, i) => sum + i.quantity, 0);
+
+  const updateQty = async (cartItemId: number, quantity: number) => {
     setErrorMsg(null);
     const res = await fetch("/api/cart", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ productId, quantity }),
+      body: JSON.stringify({ cartItemId, quantity }),
     });
     const json = await res.json();
     if (!res.ok) {
       setErrorMsg(json.message);
       return;
     }
+    setAppliedVoucher(null);
+    setVoucherMsg(null);
     loadCart();
   };
 
-  const removeItem = async (productId: number) => {
-    await fetch(`/api/cart?productId=${productId}`, { method: "DELETE" });
+  const removeItem = async (cartItemId: number) => {
+    await fetch(`/api/cart?cartItemId=${cartItemId}`, { method: "DELETE" });
+    setAppliedVoucher(null);
+    setVoucherMsg(null);
     loadCart();
+  };
+
+  const handleApplyVoucher = async () => {
+    setVoucherMsg(null);
+    setErrorMsg(null);
+    const code = voucherInput.trim().toUpperCase();
+    if (!code) {
+      setVoucherMsg("Masukkan kode voucher terlebih dahulu");
+      return;
+    }
+
+    setApplyingVoucher(true);
+    try {
+      const res = await fetch("/api/vouchers/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, subtotal }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setAppliedVoucher(null);
+        setVoucherMsg(json.message ?? "Voucher tidak valid");
+        return;
+      }
+      setAppliedVoucher(json.data);
+      setVoucherInput(json.data.code);
+    } finally {
+      setApplyingVoucher(false);
+    }
   };
 
   const handleCheckout = async () => {
     setErrorMsg(null);
-    if (shippingAddress.trim().length < 5) {
+    const usingSaved = selectedAddressId !== "manual";
+    if (!usingSaved && shippingAddress.trim().length < 5) {
       setErrorMsg("Masukkan alamat pengiriman minimal 5 karakter");
       return;
     }
+
     setCheckingOut(true);
     try {
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ shippingAddress }),
+        body: JSON.stringify({
+          addressId: usingSaved ? selectedAddressId : null,
+          shippingAddress: usingSaved ? undefined : shippingAddress.trim(),
+          voucherCode: appliedVoucher ? appliedVoucher.code : null,
+        }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -97,11 +198,6 @@ export default function CartPage() {
       setCheckingOut(false);
     }
   };
-
-  const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
-  const shippingFee = items.length > 0 ? 15000 : 0;
-  const total = subtotal + shippingFee;
-  const cartCount = items.reduce((sum, i) => sum + i.quantity, 0);
 
   return (
     <div className="flex min-h-screen flex-col bg-base-200">
@@ -138,13 +234,32 @@ export default function CartPage() {
                   className="card card-border bg-base-100 shadow-sm"
                 >
                   <div className="card-body flex-row items-center gap-4 p-4 sm:p-5">
-                    <img
-                      src={item.imageUrl || "/img/shoes1.png"}
-                      alt={item.name}
-                      className="h-20 w-20 rounded-box bg-base-200 object-contain p-2 sm:h-24 sm:w-24"
-                    />
+                    <Link href={`/toko/${item.slug || item.productId}`}>
+                      <img
+                        src={item.imageUrl || "/img/shoes1.png"}
+                        alt={item.name}
+                        className="h-20 w-20 rounded-box bg-base-200 object-contain p-2 sm:h-24 sm:w-24"
+                      />
+                    </Link>
                     <div className="flex flex-1 flex-col gap-1">
-                      <h3 className="font-semibold">{item.name}</h3>
+                      <Link
+                        href={`/toko/${item.slug || item.productId}`}
+                        className="font-semibold transition-colors hover:text-primary"
+                      >
+                        {item.name}
+                      </Link>
+                      {item.variantName && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="badge badge-soft badge-primary badge-xs font-medium">
+                            {item.variantName}
+                          </span>
+                          {item.variantSku && (
+                            <span className="font-mono text-[11px] text-base-content/50">
+                              SKU: {item.variantSku}
+                            </span>
+                          )}
+                        </div>
+                      )}
                       <p className="text-sm font-bold text-primary">
                         {formatCurrency(item.price)}
                       </p>
@@ -157,9 +272,7 @@ export default function CartPage() {
                       <div className="join border border-base-300">
                         <button
                           type="button"
-                          onClick={() =>
-                            updateQty(item.productId, item.quantity - 1)
-                          }
+                          onClick={() => updateQty(item.id, item.quantity - 1)}
                           className="btn btn-ghost btn-xs join-item px-2.5"
                         >
                           <Minus className="h-3.5 w-3.5" />
@@ -169,9 +282,7 @@ export default function CartPage() {
                         </span>
                         <button
                           type="button"
-                          onClick={() =>
-                            updateQty(item.productId, item.quantity + 1)
-                          }
+                          onClick={() => updateQty(item.id, item.quantity + 1)}
                           className="btn btn-ghost btn-xs join-item px-2.5"
                         >
                           <Plus className="h-3.5 w-3.5" />
@@ -179,7 +290,7 @@ export default function CartPage() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => removeItem(item.productId)}
+                        onClick={() => removeItem(item.id)}
                         className="btn btn-ghost btn-xs text-error"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -195,11 +306,72 @@ export default function CartPage() {
               <div className="card-body space-y-4 p-6">
                 <h2 className="card-title text-lg">Ringkasan Pesanan</h2>
 
+                {/* Voucher Input */}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-base-content/70">
+                    <TicketPercent className="h-3.5 w-3.5 text-primary" />
+                    Kode Voucher
+                  </div>
+                  {appliedVoucher ? (
+                    <div className="flex items-center justify-between rounded-box border border-success/40 bg-success/10 px-3 py-2 text-xs">
+                      <div>
+                        <span className="font-mono font-bold text-success">
+                          {appliedVoucher.code}
+                        </span>
+                        <p className="text-base-content/70">
+                          Hemat {formatCurrency(discountAmount)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAppliedVoucher(null);
+                          setVoucherInput("");
+                          setVoucherMsg(null);
+                        }}
+                        className="btn btn-ghost btn-xs btn-square"
+                        aria-label="Hapus voucher"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="join w-full">
+                      <input
+                        type="text"
+                        value={voucherInput}
+                        onChange={(e) =>
+                          setVoucherInput(e.target.value.toUpperCase())
+                        }
+                        placeholder="Masukkan kode promo"
+                        className="input input-bordered input-sm join-item w-full font-mono uppercase"
+                      />
+                      <button
+                        type="button"
+                        disabled={applyingVoucher}
+                        onClick={handleApplyVoucher}
+                        className="btn btn-neutral btn-sm join-item shrink-0"
+                      >
+                        {applyingVoucher ? "..." : "Terapkan"}
+                      </button>
+                    </div>
+                  )}
+                  {voucherMsg && (
+                    <p className="text-xs text-error">{voucherMsg}</p>
+                  )}
+                </div>
+
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between text-base-content/70">
                     <span>Subtotal</span>
                     <span>{formatCurrency(subtotal)}</span>
                   </div>
+                  {discountAmount > 0 && (
+                    <div className="flex justify-between font-medium text-success">
+                      <span>Diskon ({appliedVoucher?.code})</span>
+                      <span>-{formatCurrency(discountAmount)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-base-content/70">
                     <span>Ongkos Kirim</span>
                     <span>{formatCurrency(shippingFee)}</span>
@@ -224,18 +396,89 @@ export default function CartPage() {
                   </span>
                 </div>
 
-                <fieldset className="fieldset">
-                  <legend className="fieldset-legend text-xs uppercase tracking-wider">
-                    Alamat Pengiriman
-                  </legend>
-                  <textarea
-                    rows={3}
-                    value={shippingAddress}
-                    onChange={(e) => setShippingAddress(e.target.value)}
-                    placeholder="Jl. Merdeka No. 10, Jakarta..."
-                    className="textarea textarea-bordered w-full"
-                  />
-                </fieldset>
+                {/* Shipping Address Picker */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-base-content/70">
+                      <MapPin className="h-3.5 w-3.5 text-primary" />
+                      Alamat Pengiriman
+                    </span>
+                    <Link
+                      href="/profile"
+                      className="link link-primary text-xs font-medium"
+                    >
+                      Kelola Alamat
+                    </Link>
+                  </div>
+
+                  {addresses.length > 0 && (
+                    <div className="space-y-2">
+                      {addresses.map((addr) => (
+                        <label
+                          key={addr.id}
+                          className={`flex cursor-pointer items-start gap-2.5 rounded-box border p-3 text-xs transition ${
+                            selectedAddressId === addr.id
+                              ? "border-primary bg-primary/5"
+                              : "border-base-300 hover:border-primary/40"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="shipping_address_choice"
+                            checked={selectedAddressId === addr.id}
+                            onChange={() => setSelectedAddressId(addr.id)}
+                            className="radio radio-primary radio-xs mt-0.5"
+                          />
+                          <div className="flex-1 space-y-0.5">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-bold">{addr.label}</span>
+                              {addr.isDefault && (
+                                <span className="badge badge-soft badge-primary badge-xs">
+                                  Utama
+                                </span>
+                              )}
+                            </div>
+                            <p className="font-medium">
+                              {addr.recipientName} ({addr.phone})
+                            </p>
+                            <p className="text-base-content/70">
+                              {addr.addressLine}, {addr.city} {addr.postalCode}
+                            </p>
+                          </div>
+                        </label>
+                      ))}
+
+                      <label
+                        className={`flex cursor-pointer items-center gap-2.5 rounded-box border p-2.5 text-xs transition ${
+                          selectedAddressId === "manual"
+                            ? "border-primary bg-primary/5"
+                            : "border-base-300 hover:border-primary/40"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="shipping_address_choice"
+                          checked={selectedAddressId === "manual"}
+                          onChange={() => setSelectedAddressId("manual")}
+                          className="radio radio-primary radio-xs"
+                        />
+                        <span className="font-medium">
+                          Tulis alamat pengiriman lain
+                        </span>
+                      </label>
+                    </div>
+                  )}
+
+                  {selectedAddressId === "manual" && (
+                    <textarea
+                      rows={3}
+                      value={shippingAddress}
+                      onChange={(e) => setShippingAddress(e.target.value)}
+                      placeholder="Jl. Merdeka No. 10, Jakarta..."
+                      className="textarea textarea-bordered w-full text-sm"
+                    />
+                  )}
+                </div>
 
                 {errorMsg && (
                   <div className="alert alert-error alert-soft text-xs font-medium">

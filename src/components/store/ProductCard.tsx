@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ShoppingCart, Star } from "lucide-react";
+import { Check, Layers, ShoppingCart, Star } from "lucide-react";
 import { formatCurrency } from "@/src/lib/utils";
 
 export interface ProductItem {
   id: number;
+  slug?: string;
   name: string;
   description?: string | null;
   price: number;
@@ -15,6 +17,7 @@ export interface ProductItem {
   imageUrl: string | null;
   brandName?: string | null;
   categoryName?: string | null;
+  variantCount?: number;
 }
 
 export default function ProductCard({
@@ -27,6 +30,8 @@ export default function ProductCard({
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
   const router = useRouter();
+  const detailHref = `/toko/${product.slug || product.id}`;
+  const hasVariants = (product.variantCount ?? 0) > 0;
 
   const handleAddToCart = async () => {
     setAdding(true);
@@ -54,23 +59,31 @@ export default function ProductCard({
 
   return (
     <div className="card card-border group bg-base-100 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
-      <figure className="relative h-52 bg-base-200 p-6">
-        <img
-          src={product.imageUrl || "/img/shoes1.png"}
-          alt={product.name}
-          className="max-h-40 w-auto object-contain transition-transform duration-300 group-hover:scale-105"
-        />
-        {product.stock <= 0 && (
-          <span className="badge badge-error badge-sm absolute left-3 top-3 font-semibold">
-            Habis
-          </span>
-        )}
-        {product.brandName && (
-          <span className="badge badge-ghost badge-sm absolute right-3 top-3 bg-base-100/90 font-medium shadow-xs backdrop-blur-xs">
-            {product.brandName}
-          </span>
-        )}
-      </figure>
+      <Link href={detailHref} className="block">
+        <figure className="relative h-52 bg-base-200 p-6">
+          <img
+            src={product.imageUrl || "/img/shoes1.png"}
+            alt={product.name}
+            className="max-h-40 w-auto object-contain transition-transform duration-300 group-hover:scale-105"
+          />
+          {!hasVariants && product.stock <= 0 && (
+            <span className="badge badge-error badge-sm absolute left-3 top-3 font-semibold">
+              Habis
+            </span>
+          )}
+          {hasVariants && (
+            <span className="badge badge-primary badge-sm absolute left-3 top-3 gap-1 font-semibold">
+              <Layers className="h-3 w-3" />
+              {product.variantCount} Varian
+            </span>
+          )}
+          {product.brandName && (
+            <span className="badge badge-ghost badge-sm absolute right-3 top-3 bg-base-100/90 font-medium shadow-xs backdrop-blur-xs">
+              {product.brandName}
+            </span>
+          )}
+        </figure>
+      </Link>
 
       <div className="card-body gap-2 p-4">
         <div className="flex items-center justify-between gap-2">
@@ -83,9 +96,11 @@ export default function ProductCard({
           </span>
         </div>
 
-        <h3 className="card-title line-clamp-1 text-base font-semibold">
-          {product.name}
-        </h3>
+        <Link href={detailHref} className="hover:text-primary transition-colors">
+          <h3 className="card-title line-clamp-1 text-base font-semibold">
+            {product.name}
+          </h3>
+        </Link>
 
         {product.description && (
           <p className="line-clamp-2 text-xs text-base-content/60">
@@ -99,36 +114,48 @@ export default function ProductCard({
               {formatCurrency(product.price)}
             </span>
             <span className="text-xs text-base-content/60">
-              Stok: {product.stock}
+              {hasVariants
+                ? `${product.variantCount} pilihan`
+                : `Stok: ${product.stock}`}
             </span>
           </div>
 
           <div className="card-actions">
-            <button
-              type="button"
-              disabled={adding || product.stock <= 0}
-              onClick={handleAddToCart}
-              className={`btn btn-block ${
-                added ? "btn-success" : "btn-neutral hover:btn-primary"
-              }`}
-            >
-              {adding ? (
-                <>
-                  <span className="loading loading-spinner loading-xs" />
-                  Menambahkan...
-                </>
-              ) : added ? (
-                <>
-                  <Check className="h-4 w-4" />
-                  Ditambahkan
-                </>
-              ) : (
-                <>
-                  <ShoppingCart className="h-4 w-4" />
-                  Tambah ke Keranjang
-                </>
-              )}
-            </button>
+            {hasVariants ? (
+              <Link
+                href={detailHref}
+                className="btn btn-block btn-neutral hover:btn-primary"
+              >
+                <Layers className="h-4 w-4" />
+                Pilih Varian
+              </Link>
+            ) : (
+              <button
+                type="button"
+                disabled={adding || product.stock <= 0}
+                onClick={handleAddToCart}
+                className={`btn btn-block ${
+                  added ? "btn-success" : "btn-neutral hover:btn-primary"
+                }`}
+              >
+                {adding ? (
+                  <>
+                    <span className="loading loading-spinner loading-xs" />
+                    Menambahkan...
+                  </>
+                ) : added ? (
+                  <>
+                    <Check className="h-4 w-4" />
+                    Ditambahkan
+                  </>
+                ) : (
+                  <>
+                    <ShoppingCart className="h-4 w-4" />
+                    Tambah ke Keranjang
+                  </>
+                )}
+              </button>
+            )}
           </div>
         </div>
       </div>

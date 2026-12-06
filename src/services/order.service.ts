@@ -1,10 +1,14 @@
-import { and, count, eq, gte, sql } from "drizzle-orm";
+import { and, count, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
 import {
   db,
   cartItems,
   orderItems,
   orders,
+  orderStatusHistory,
   products,
+  productVariants,
+  userAddresses,
+  vouchers,
   wallets,
   walletTransactions,
 } from "@/src/db";
@@ -14,6 +18,11 @@ import {
   buildPaginationMeta,
   PaginationParams,
 } from "@/src/lib/response";
+import { formatSavedAddress } from "./address.service";
+import {
+  assertVoucherEligible,
+  calculateVoucherDiscount,
+} from "./voucher.service";
 
 export type OrderStatus = (typeof orders.$inferSelect)["status"];
 
@@ -65,6 +74,17 @@ export async function listOrders(
             },
           },
         },
+        statusHistory: {
+          orderBy: { createdAt: "asc" },
+        },
+        reviews: {
+          columns: {
+            id: true,
+            productId: true,
+            rating: true,
+            comment: true,
+          },
+        },
       },
     }),
   ]);
@@ -79,11 +99,41 @@ export async function listOrders(
 export async function createOrder(
   userId: string,
   input: {
-    shippingAddress: string;
-    items?: Array<{ productId: number; quantity: number }>;
+    shippingAddress?: string;
+    addressId?: number | null;
+    voucherCode?: string | null;
+    items?: Array<{
+      productId: number;
+      variantId?: number | null;
+      quantity: number;
+    }>;
   }
 ) {
   return db.transaction(async (tx) => {
+    let resolvedShippingAddress = input.shippingAddress?.trim() ?? "";
+
+    if (input.addressId != null) {
+      const [savedAddress] = await tx
+        .select()
+        .from(userAddresses)
+        .where(
+          and(
+            eq(userAddresses.id, input.addressId),
+            eq(userAddresses.userId, userId)
+          )
+        )
+        .limit(1);
+
+      if (!savedAddress) {
+        throw new AppError("Alamat tersimpan tidak ditemukan", 404);
+      }
+      resolvedShippingAddress = formatSavedAddress(savedAddress);
+    }
+
+    if (resolvedShippingAddress.length < 5) {
+      throw new AppError("Alamat pengiriman minimal 5 karakter", 400);
+    }
+
     let rawItems = input.items;
     const fromCart = !rawItems || rawItems.length === 0;
 
@@ -91,6 +141,7 @@ export async function createOrder(
       rawItems = await tx
         .select({
           productId: cartItems.productId,
+          variantId: cartItems.variantId,
           quantity: cartItems.quantity,
         })
         .from(cartItems)
@@ -101,74 +152,222 @@ export async function createOrder(
       throw new AppError("Keranjang masih kosong", 400);
     }
 
-    // Deduplicate productIds and sort ascending to prevent deadlocks under concurrency
-    const qtyByProduct = new Map<number, number>();
+    // Deduplicate by (productId, variantId) and sort ascending to prevent deadlocks under concurrency
+    const qtyByKey = new Map<
+      string,
+      { productId: number; variantId: number | null; quantity: number }
+    >();
     for (const item of rawItems) {
-      qtyByProduct.set(
-        item.productId,
-        (qtyByProduct.get(item.productId) ?? 0) + item.quantity
-      );
+      const variantId = item.variantId ?? null;
+      const key = `${item.productId}:${variantId ?? 0}`;
+      const existing = qtyByKey.get(key);
+      if (existing) {
+        existing.quantity += item.quantity;
+      } else {
+        qtyByKey.set(key, {
+          productId: item.productId,
+          variantId,
+          quantity: item.quantity,
+        });
+      }
     }
-    const requestedItems = Array.from(qtyByProduct.entries())
-      .sort(([a], [b]) => a - b)
-      .map(([productId, quantity]) => ({ productId, quantity }));
+
+    const requestedItems = Array.from(qtyByKey.values()).sort((a, b) => {
+      if (a.productId !== b.productId) return a.productId - b.productId;
+      return (a.variantId ?? 0) - (b.variantId ?? 0);
+    });
 
     let subtotal = 0;
     const preparedItems: Array<{
       productId: number;
+      variantId: number | null;
       productName: string;
       productImageUrl: string | null;
+      variantName: string | null;
+      variantSku: string | null;
       quantity: number;
       unitPrice: number;
       totalPrice: number;
     }> = [];
 
     for (const reqItem of requestedItems) {
-      // Atomic conditional stock deduction prevents overselling under concurrent requests
-      const [updatedProduct] = await tx
-        .update(products)
-        .set({
-          stock: sql`${products.stock} - ${reqItem.quantity}`,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(products.id, reqItem.productId),
-            gte(products.stock, reqItem.quantity)
-          )
-        )
-        .returning();
-
-      if (!updatedProduct) {
-        const [existing] = await tx
-          .select({ name: products.name, stock: products.stock })
+      if (reqItem.variantId != null) {
+        const [parentProduct] = await tx
+          .select({
+            id: products.id,
+            name: products.name,
+            imageUrl: products.imageUrl,
+          })
           .from(products)
           .where(eq(products.id, reqItem.productId))
           .limit(1);
 
-        if (!existing) {
+        if (!parentProduct) {
           throw new AppError("Produk tidak ditemukan", 404);
         }
-        throw new AppError(
-          `Stok ${existing.name} tidak mencukupi (tersisa ${existing.stock})`,
-          400
-        );
+
+        // Atomic conditional variant stock deduction prevents overselling under concurrency
+        const [updatedVariant] = await tx
+          .update(productVariants)
+          .set({
+            stock: sql`${productVariants.stock} - ${reqItem.quantity}`,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(productVariants.id, reqItem.variantId),
+              eq(productVariants.productId, reqItem.productId),
+              gte(productVariants.stock, reqItem.quantity)
+            )
+          )
+          .returning();
+
+        if (!updatedVariant) {
+          const [existingVariant] = await tx
+            .select({
+              name: productVariants.name,
+              stock: productVariants.stock,
+            })
+            .from(productVariants)
+            .where(
+              and(
+                eq(productVariants.id, reqItem.variantId),
+                eq(productVariants.productId, reqItem.productId)
+              )
+            )
+            .limit(1);
+
+          if (!existingVariant) {
+            throw new AppError("Varian produk tidak ditemukan", 404);
+          }
+          throw new AppError(
+            `Stok ${parentProduct.name} (${existingVariant.name}) tidak mencukupi (tersisa ${existingVariant.stock})`,
+            400
+          );
+        }
+
+        const totalPrice = updatedVariant.price * reqItem.quantity;
+        subtotal += totalPrice;
+
+        preparedItems.push({
+          productId: parentProduct.id,
+          variantId: updatedVariant.id,
+          productName: parentProduct.name,
+          productImageUrl: updatedVariant.imageUrl || parentProduct.imageUrl,
+          variantName: updatedVariant.name,
+          variantSku: updatedVariant.sku,
+          quantity: reqItem.quantity,
+          unitPrice: updatedVariant.price,
+          totalPrice,
+        });
+      } else {
+        const [variantCountRow] = await tx
+          .select({ total: count() })
+          .from(productVariants)
+          .where(eq(productVariants.productId, reqItem.productId));
+
+        if (Number(variantCountRow?.total ?? 0) > 0) {
+          throw new AppError(
+            "Silakan pilih varian produk terlebih dahulu sebelum checkout",
+            400
+          );
+        }
+
+        // Atomic conditional stock deduction prevents overselling under concurrent requests
+        const [updatedProduct] = await tx
+          .update(products)
+          .set({
+            stock: sql`${products.stock} - ${reqItem.quantity}`,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(products.id, reqItem.productId),
+              gte(products.stock, reqItem.quantity)
+            )
+          )
+          .returning();
+
+        if (!updatedProduct) {
+          const [existing] = await tx
+            .select({ name: products.name, stock: products.stock })
+            .from(products)
+            .where(eq(products.id, reqItem.productId))
+            .limit(1);
+
+          if (!existing) {
+            throw new AppError("Produk tidak ditemukan", 404);
+          }
+          throw new AppError(
+            `Stok ${existing.name} tidak mencukupi (tersisa ${existing.stock})`,
+            400
+          );
+        }
+
+        const totalPrice = updatedProduct.price * reqItem.quantity;
+        subtotal += totalPrice;
+
+        preparedItems.push({
+          productId: updatedProduct.id,
+          variantId: null,
+          productName: updatedProduct.name,
+          productImageUrl: updatedProduct.imageUrl,
+          variantName: null,
+          variantSku: null,
+          quantity: reqItem.quantity,
+          unitPrice: updatedProduct.price,
+          totalPrice,
+        });
       }
-
-      const totalPrice = updatedProduct.price * reqItem.quantity;
-      subtotal += totalPrice;
-
-      preparedItems.push({
-        productId: updatedProduct.id,
-        productName: updatedProduct.name,
-        productImageUrl: updatedProduct.imageUrl,
-        quantity: reqItem.quantity,
-        unitPrice: updatedProduct.price,
-        totalPrice,
-      });
     }
 
-    const totalAmount = subtotal + SHIPPING_FEE;
+    let appliedVoucherId: number | null = null;
+    let appliedVoucherCode: string | null = null;
+    let discountAmount = 0;
+
+    if (input.voucherCode && input.voucherCode.trim().length > 0) {
+      const normalizedCode = input.voucherCode.trim().toUpperCase();
+      const [voucher] = await tx
+        .select()
+        .from(vouchers)
+        .where(eq(vouchers.code, normalizedCode))
+        .limit(1);
+
+      if (!voucher) {
+        throw new AppError("Kode voucher tidak ditemukan", 404);
+      }
+
+      assertVoucherEligible(voucher, subtotal);
+
+      // Atomic quota claim prevents overshooting usageLimit under concurrency
+      const [claimedVoucher] = await tx
+        .update(vouchers)
+        .set({
+          usedCount: sql`${vouchers.usedCount} + 1`,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(vouchers.id, voucher.id),
+            eq(vouchers.isActive, true),
+            or(
+              isNull(vouchers.usageLimit),
+              lt(vouchers.usedCount, vouchers.usageLimit)
+            )
+          )
+        )
+        .returning();
+
+      if (!claimedVoucher) {
+        throw new AppError("Kuota penggunaan voucher sudah habis", 409);
+      }
+
+      appliedVoucherId = claimedVoucher.id;
+      appliedVoucherCode = claimedVoucher.code;
+      discountAmount = calculateVoucherDiscount(claimedVoucher, subtotal);
+    }
+
+    const totalAmount = Math.max(0, subtotal - discountAmount) + SHIPPING_FEE;
 
     // Atomic conditional balance deduction prevents double-spending under concurrency
     const [updatedWallet] = await tx
@@ -188,11 +387,14 @@ export async function createOrder(
       .insert(orders)
       .values({
         userId,
+        voucherId: appliedVoucherId,
+        voucherCode: appliedVoucherCode,
+        discountAmount,
         status: "pending",
         subtotal,
         shippingFee: SHIPPING_FEE,
         totalAmount,
-        shippingAddress: input.shippingAddress,
+        shippingAddress: resolvedShippingAddress,
       })
       .returning();
 
@@ -214,6 +416,15 @@ export async function createOrder(
       description: `Pembayaran pesanan #${newOrder.id}`,
     });
 
+    await tx.insert(orderStatusHistory).values({
+      orderId: newOrder.id,
+      status: "pending",
+      note: appliedVoucherCode
+        ? `Pesanan dibuat & dibayar dengan Wallet (Voucher: ${appliedVoucherCode})`
+        : "Pesanan dibuat & dibayar dengan Wallet",
+      actorId: userId,
+    });
+
     if (fromCart) {
       await tx.delete(cartItems).where(eq(cartItems.userId, userId));
     }
@@ -226,8 +437,10 @@ export async function updateOrderStatus(params: {
   orderId: number;
   nextStatus: OrderStatus;
   actor: SessionUser;
+  courier?: string | null;
+  trackingNumber?: string | null;
 }) {
-  const { orderId, nextStatus, actor } = params;
+  const { orderId, nextStatus, actor, courier, trackingNumber } = params;
 
   return db.transaction(async (tx) => {
     const [existing] = await tx
@@ -263,9 +476,28 @@ export async function updateOrderStatus(params: {
     }
 
     // Conditional update ensures concurrent requests cannot double-cancel or double-refund
+    const updatePayload: {
+      status: OrderStatus;
+      updatedAt: Date;
+      courier?: string | null;
+      trackingNumber?: string | null;
+    } = {
+      status: nextStatus,
+      updatedAt: new Date(),
+    };
+
+    if (nextStatus === "shipped") {
+      if (courier !== undefined) {
+        updatePayload.courier = courier?.trim() || null;
+      }
+      if (trackingNumber !== undefined) {
+        updatePayload.trackingNumber = trackingNumber?.trim() || null;
+      }
+    }
+
     const [transitioned] = await tx
       .update(orders)
-      .set({ status: nextStatus, updatedAt: new Date() })
+      .set(updatePayload)
       .where(and(eq(orders.id, orderId), eq(orders.status, existing.status)))
       .returning();
 
@@ -280,21 +512,45 @@ export async function updateOrderStatus(params: {
       const items = await tx
         .select({
           productId: orderItems.productId,
+          variantId: orderItems.variantId,
           quantity: orderItems.quantity,
         })
         .from(orderItems)
         .where(eq(orderItems.orderId, orderId));
 
-      items.sort((a, b) => a.productId - b.productId);
+      items.sort((a, b) => {
+        if (a.productId !== b.productId) return a.productId - b.productId;
+        return (a.variantId ?? 0) - (b.variantId ?? 0);
+      });
 
       for (const item of items) {
+        if (item.variantId != null) {
+          await tx
+            .update(productVariants)
+            .set({
+              stock: sql`${productVariants.stock} + ${item.quantity}`,
+              updatedAt: new Date(),
+            })
+            .where(eq(productVariants.id, item.variantId));
+        } else {
+          await tx
+            .update(products)
+            .set({
+              stock: sql`${products.stock} + ${item.quantity}`,
+              updatedAt: new Date(),
+            })
+            .where(eq(products.id, item.productId));
+        }
+      }
+
+      if (transitioned.voucherId != null) {
         await tx
-          .update(products)
+          .update(vouchers)
           .set({
-            stock: sql`${products.stock} + ${item.quantity}`,
+            usedCount: sql`GREATEST(${vouchers.usedCount} - 1, 0)`,
             updatedAt: new Date(),
           })
-          .where(eq(products.id, item.productId));
+          .where(eq(vouchers.id, transitioned.voucherId));
       }
 
       const [refundedWallet] = await tx
@@ -321,6 +577,30 @@ export async function updateOrderStatus(params: {
         description: `Refund pembatalan pesanan #${transitioned.id}`,
       });
     }
+
+    const statusNotes: Record<OrderStatus, string> = {
+      pending: "Pesanan menunggu diproses",
+      processing: "Pesanan sedang dikemas oleh penjual",
+      shipped:
+        transitioned.courier || transitioned.trackingNumber
+          ? `Pesanan dikirim via ${transitioned.courier || "kurir"}${transitioned.trackingNumber ? ` (Resi: ${transitioned.trackingNumber})` : ""}`
+          : "Pesanan telah dikirim",
+      delivered: "Pesanan telah tiba di alamat tujuan",
+      completed:
+        actor.role === "admin"
+          ? "Pesanan ditandai selesai oleh admin"
+          : "Pesanan dikonfirmasi diterima oleh pembeli",
+      cancelled:
+        "Pesanan dibatalkan; stok produk & saldo wallet dikembalikan otomatis",
+    };
+
+    await tx.insert(orderStatusHistory).values({
+      orderId: transitioned.id,
+      status: nextStatus,
+      note: statusNotes[nextStatus],
+      actorId: actor.id,
+      actorName: actor.username,
+    });
 
     return transitioned;
   });

@@ -67,17 +67,86 @@ export const productSchema = z.object({
   variants: z.array(productVariantSchema).optional(),
 });
 
-export const checkoutSchema = z.object({
-  shippingAddress: z.string().min(5, "Alamat pengiriman minimal 5 karakter"),
-  items: z
-    .array(
-      z.object({
-        productId: z.number().int().positive(),
-        quantity: z.number().int().positive(),
-      })
-    )
-    .optional(),
+export const addToCartSchema = z.object({
+  productId: z.coerce.number().int().positive("Produk tidak valid"),
+  variantId: z.coerce.number().int().positive().nullable().optional(),
+  quantity: z.coerce.number().int().positive("Kuantitas minimal 1").default(1),
 });
+
+export const updateCartSchema = z
+  .object({
+    cartItemId: z.coerce.number().int().positive().optional(),
+    productId: z.coerce.number().int().positive().optional(),
+    variantId: z.coerce.number().int().positive().nullable().optional(),
+    quantity: z.coerce.number().int("Kuantitas harus berupa angka bulat"),
+  })
+  .refine((data) => data.cartItemId != null || data.productId != null, {
+    message: "cartItemId atau productId wajib diisi",
+  });
+
+export const addressSchema = z.object({
+  label: z.string().min(1, "Label alamat wajib diisi").max(60),
+  recipientName: z.string().min(2, "Nama penerima minimal 2 karakter").max(120),
+  phone: z.string().min(8, "Nomor telepon minimal 8 digit").max(30),
+  addressLine: z.string().min(5, "Alamat lengkap minimal 5 karakter").max(500),
+  city: z.string().min(2, "Kota/Kabupaten wajib diisi").max(100),
+  postalCode: z.string().min(4, "Kode pos minimal 4 karakter").max(20),
+  isDefault: z.boolean().optional(),
+});
+
+export const voucherSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(3, "Kode voucher minimal 3 karakter")
+    .max(50, "Kode voucher maksimal 50 karakter")
+    .regex(
+      /^[A-Za-z0-9_-]+$/,
+      "Kode voucher hanya boleh huruf, angka, strip, dan underscore"
+    ),
+  description: z.string().max(300).nullable().optional(),
+  discountType: z.enum(["percentage", "fixed"]),
+  discountValue: z.coerce
+    .number()
+    .int("Nilai diskon harus bilangan bulat")
+    .positive("Nilai diskon harus lebih dari 0"),
+  minOrderAmount: z.coerce.number().int().min(0).default(0),
+  maxDiscountAmount: z.coerce.number().int().positive().nullable().optional(),
+  usageLimit: z.coerce.number().int().positive().nullable().optional(),
+  isActive: z.boolean().optional(),
+  startsAt: z.string().nullable().optional(),
+  expiresAt: z.string().nullable().optional(),
+});
+
+export const validateVoucherSchema = z.object({
+  code: z.string().trim().min(1, "Kode voucher wajib diisi"),
+  subtotal: z.coerce.number().int().min(0),
+});
+
+export const checkoutSchema = z
+  .object({
+    shippingAddress: z.string().trim().optional(),
+    addressId: z.coerce.number().int().positive().nullable().optional(),
+    voucherCode: z.string().trim().max(50).nullable().optional(),
+    items: z
+      .array(
+        z.object({
+          productId: z.number().int().positive(),
+          variantId: z.number().int().positive().nullable().optional(),
+          quantity: z.number().int().positive(),
+        })
+      )
+      .optional(),
+  })
+  .refine(
+    (data) =>
+      data.addressId != null ||
+      (data.shippingAddress != null && data.shippingAddress.length >= 5),
+    {
+      message:
+        "Pilih alamat tersimpan atau masukkan alamat pengiriman minimal 5 karakter",
+    }
+  );
 
 export const orderStatusSchema = z.enum([
   "pending",
@@ -90,6 +159,24 @@ export const orderStatusSchema = z.enum([
 
 export const updateOrderStatusSchema = z.object({
   status: orderStatusSchema,
+  courier: z.string().trim().max(60).nullable().optional(),
+  trackingNumber: z.string().trim().max(120).nullable().optional(),
+});
+
+export const createReviewSchema = z.object({
+  orderId: z.coerce.number().int().positive("ID pesanan tidak valid"),
+  productId: z.coerce.number().int().positive("ID produk tidak valid"),
+  rating: z.coerce
+    .number()
+    .int("Rating harus bilangan bulat")
+    .min(1, "Rating minimal 1")
+    .max(5, "Rating maksimal 5"),
+  comment: z
+    .string()
+    .trim()
+    .max(1000, "Ulasan maksimal 1000 karakter")
+    .nullable()
+    .optional(),
 });
 
 export const walletTopupSchema = z.object({

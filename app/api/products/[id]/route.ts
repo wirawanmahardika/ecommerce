@@ -4,7 +4,7 @@ import { fail, handleApiError, ok } from "@/src/lib/response";
 import { productSchema } from "@/src/lib/validators";
 import {
   deleteProduct,
-  getProductById,
+  getProductByIdOrSlug,
   updateProduct,
 } from "@/src/services/product.service";
 
@@ -14,12 +14,11 @@ export async function GET(
 ) {
   try {
     const { id } = await context.params;
-    const productId = parseInt(id, 10);
-    if (Number.isNaN(productId)) {
-      return fail("ID produk tidak valid", 400);
+    if (!id.trim()) {
+      return fail("ID atau slug produk tidak valid", 400);
     }
 
-    const product = await getProductById(productId);
+    const product = await getProductByIdOrSlug(id.trim());
     return ok(product);
   } catch (err) {
     return handleApiError(err);

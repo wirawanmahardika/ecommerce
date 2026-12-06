@@ -13,6 +13,7 @@ import {
   ShoppingBag,
   Tag,
   Tags,
+  TicketPercent,
   Users,
   X,
 } from "lucide-react";
@@ -26,6 +27,7 @@ interface HealthState {
 const PAGE_TITLES: Record<string, string> = {
   "/admin": "Dashboard Overview",
   "/admin/orders": "Kelola Pesanan",
+  "/admin/vouchers": "Kelola Voucher",
   "/admin/products": "Kelola Produk",
   "/admin/categories": "Kelola Kategori",
   "/admin/brands": "Kelola Brand",
@@ -103,6 +105,7 @@ export default function AdminLayoutShell({
       label: "Transaksi & Pengguna",
       items: [
         { href: "/admin/orders", label: "Orders", icon: ShoppingBag },
+        { href: "/admin/vouchers", label: "Vouchers", icon: TicketPercent },
         { href: "/admin/customers", label: "Customers", icon: Users },
       ],
     },

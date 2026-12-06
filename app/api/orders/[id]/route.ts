@@ -31,6 +31,8 @@ export async function PATCH(
       orderId,
       nextStatus: parsed.data.status,
       actor: auth.user,
+      courier: parsed.data.courier,
+      trackingNumber: parsed.data.trackingNumber,
     });
 
     return ok(updated, `Status pesanan diubah ke ${parsed.data.status}`);

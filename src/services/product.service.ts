@@ -87,6 +87,7 @@ export async function listProducts(
     categoryId: number;
     brandName: string | null;
     categoryName: string | null;
+    variantCount: number;
   }>;
   meta: PaginationMeta;
 }> {
@@ -143,9 +144,29 @@ export async function listProducts(
       .offset(pagination.offset),
   ]);
 
+  const productIds = rows.map((r) => r.id);
+  const variantCountMap = new Map<number, number>();
+  if (productIds.length > 0) {
+    const variantCounts = await db
+      .select({
+        productId: productVariants.productId,
+        total: count(),
+      })
+      .from(productVariants)
+      .where(inArray(productVariants.productId, productIds))
+      .groupBy(productVariants.productId);
+
+    for (const vc of variantCounts) {
+      variantCountMap.set(vc.productId, Number(vc.total));
+    }
+  }
+
   const total = Number(countResult[0]?.total ?? 0);
   return {
-    items: rows,
+    items: rows.map((row) => ({
+      ...row,
+      variantCount: variantCountMap.get(row.id) ?? 0,
+    })),
     meta: buildPaginationMeta(total, pagination.page, pagination.limit),
   };
 }
@@ -169,6 +190,34 @@ export async function getProductById(productId: number) {
     throw new AppError("Produk tidak ditemukan", 404);
   }
   return product;
+}
+
+export async function getProductBySlug(slug: string) {
+  const product = await db.query.products.findFirst({
+    where: { slug },
+    with: {
+      brand: true,
+      category: true,
+      images: {
+        orderBy: { sortOrder: "asc" },
+      },
+      variants: {
+        orderBy: { id: "asc" },
+      },
+    },
+  });
+
+  if (!product) {
+    throw new AppError("Produk tidak ditemukan", 404);
+  }
+  return product;
+}
+
+export async function getProductByIdOrSlug(idOrSlug: string) {
+  if (/^\d+$/.test(idOrSlug)) {
+    return getProductById(parseInt(idOrSlug, 10));
+  }
+  return getProductBySlug(idOrSlug);
 }
 
 export async function createProduct(input: CreateProductInput) {

@@ -1,28 +1,20 @@
 import { NextRequest } from "next/server";
-import { and, eq } from "drizzle-orm";
-import { db, cartItems, products } from "@/src/db";
 import { requireAuth } from "@/src/lib/auth";
 import { fail, handleApiError, ok } from "@/src/lib/response";
+import { addToCartSchema, updateCartSchema } from "@/src/lib/validators";
+import {
+  addToCart,
+  listCartItems,
+  removeCartItem,
+  updateCartItem,
+} from "@/src/services/cart.service";
 
 export async function GET() {
   const auth = await requireAuth();
   if (auth.error) return auth.error;
 
   try {
-    const rows = await db
-      .select({
-        id: cartItems.id,
-        productId: cartItems.productId,
-        quantity: cartItems.quantity,
-        name: products.name,
-        price: products.price,
-        stock: products.stock,
-        imageUrl: products.imageUrl,
-      })
-      .from(cartItems)
-      .innerJoin(products, eq(cartItems.productId, products.id))
-      .where(eq(cartItems.userId, auth.user.id));
-
+    const rows = await listCartItems(auth.user.id);
     return ok(rows);
   } catch (err) {
     return handleApiError(err);
@@ -34,53 +26,18 @@ export async function POST(req: NextRequest) {
   if (auth.error) return auth.error;
 
   try {
-    const { productId, quantity = 1 } = await req.json();
-    if (!productId || quantity < 1) {
-      return fail("Produk dan kuantitas tidak valid", 400);
+    const body = await req.json();
+    const parsed = addToCartSchema.safeParse(body);
+    if (!parsed.success) {
+      return fail(parsed.error.issues[0]?.message ?? "Data tidak valid", 400);
     }
 
-    const [product] = await db
-      .select()
-      .from(products)
-      .where(eq(products.id, productId))
-      .limit(1);
-    if (!product) return fail("Produk tidak ditemukan", 404);
-
-    const [existing] = await db
-      .select()
-      .from(cartItems)
-      .where(
-        and(
-          eq(cartItems.userId, auth.user.id),
-          eq(cartItems.productId, productId)
-        )
-      )
-      .limit(1);
-
-    const nextQty = (existing?.quantity ?? 0) + quantity;
-    if (nextQty > product.stock) {
-      return fail("Jumlah melebihi stok tersedia", 400);
-    }
-
-    if (existing) {
-      const [updated] = await db
-        .update(cartItems)
-        .set({ quantity: nextQty })
-        .where(eq(cartItems.id, existing.id))
-        .returning();
-      return ok(updated, "Keranjang diperbarui");
-    }
-
-    const [created] = await db
-      .insert(cartItems)
-      .values({
-        userId: auth.user.id,
-        productId,
-        quantity,
-      })
-      .returning();
-
-    return ok(created, "Ditambahkan ke keranjang", 201);
+    const { item, isNew } = await addToCart(auth.user.id, parsed.data);
+    return ok(
+      item,
+      isNew ? "Ditambahkan ke keranjang" : "Keranjang diperbarui",
+      isNew ? 201 : 200
+    );
   } catch (err) {
     return handleApiError(err);
   }
@@ -91,45 +48,17 @@ export async function PATCH(req: NextRequest) {
   if (auth.error) return auth.error;
 
   try {
-    const { productId, quantity } = await req.json();
-    if (!productId || typeof quantity !== "number") {
-      return fail("Data tidak valid", 400);
+    const body = await req.json();
+    const parsed = updateCartSchema.safeParse(body);
+    if (!parsed.success) {
+      return fail(parsed.error.issues[0]?.message ?? "Data tidak valid", 400);
     }
 
-    if (quantity <= 0) {
-      await db
-        .delete(cartItems)
-        .where(
-          and(
-            eq(cartItems.userId, auth.user.id),
-            eq(cartItems.productId, productId)
-          )
-        );
-      return ok(null, "Item dihapus dari keranjang");
-    }
-
-    const [product] = await db
-      .select({ stock: products.stock })
-      .from(products)
-      .where(eq(products.id, productId))
-      .limit(1);
-    if (!product) return fail("Produk tidak ditemukan", 404);
-    if (quantity > product.stock) {
-      return fail("Jumlah melebihi stok tersedia", 400);
-    }
-
-    const [updated] = await db
-      .update(cartItems)
-      .set({ quantity })
-      .where(
-        and(
-          eq(cartItems.userId, auth.user.id),
-          eq(cartItems.productId, productId)
-        )
-      )
-      .returning();
-
-    return ok(updated, "Kuantitas diperbarui");
+    const { deleted, item } = await updateCartItem(auth.user.id, parsed.data);
+    return ok(
+      item,
+      deleted ? "Item dihapus dari keranjang" : "Kuantitas diperbarui"
+    );
   } catch (err) {
     return handleApiError(err);
   }
@@ -140,19 +69,21 @@ export async function DELETE(req: NextRequest) {
   if (auth.error) return auth.error;
 
   try {
-    const productIdParam = req.nextUrl.searchParams.get("productId");
-    if (productIdParam) {
-      await db
-        .delete(cartItems)
-        .where(
-          and(
-            eq(cartItems.userId, auth.user.id),
-            eq(cartItems.productId, parseInt(productIdParam, 10))
-          )
-        );
-    } else {
-      await db.delete(cartItems).where(eq(cartItems.userId, auth.user.id));
-    }
+    const sp = req.nextUrl.searchParams;
+    const cartItemIdParam = sp.get("cartItemId");
+    const productIdParam = sp.get("productId");
+    const variantIdParam = sp.get("variantId");
+
+    const cartItemId = cartItemIdParam ? parseInt(cartItemIdParam, 10) : undefined;
+    const productId = productIdParam ? parseInt(productIdParam, 10) : undefined;
+    const variantId = variantIdParam ? parseInt(variantIdParam, 10) : undefined;
+
+    await removeCartItem(auth.user.id, {
+      cartItemId: Number.isNaN(cartItemId) ? undefined : cartItemId,
+      productId: Number.isNaN(productId) ? undefined : productId,
+      variantId: Number.isNaN(variantId) ? undefined : variantId,
+    });
+
     return ok(null, "Keranjang diperbarui");
   } catch (err) {
     return handleApiError(err);
