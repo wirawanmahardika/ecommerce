@@ -1,4 +1,4 @@
-import { db, brands, categories, products, users, wallets } from "./index";
+import { db, brands, categories, products, users } from "./index";
 import { slugify } from "../lib/utils";
 
 async function seed() {
@@ -7,7 +7,7 @@ async function seed() {
   const adminPass = await Bun.password.hash("Admin123!");
   const userPass = await Bun.password.hash("User1234!");
 
-  const [admin] = await db
+  await db
     .insert(users)
     .values({
       fullname: "Admin TokoSedia",
@@ -17,17 +17,9 @@ async function seed() {
       role: "admin",
       emailValidated: true,
     })
-    .onConflictDoNothing()
-    .returning();
+    .onConflictDoNothing();
 
-  if (admin) {
-    await db
-      .insert(wallets)
-      .values({ userId: admin.id, balance: 10_000_000 })
-      .onConflictDoNothing();
-  }
-
-  const [demoUser] = await db
+  await db
     .insert(users)
     .values({
       fullname: "Wirawan Mahardika",
@@ -37,15 +29,7 @@ async function seed() {
       role: "user",
       emailValidated: true,
     })
-    .onConflictDoNothing()
-    .returning();
-
-  if (demoUser) {
-    await db
-      .insert(wallets)
-      .values({ userId: demoUser.id, balance: 2_500_000 })
-      .onConflictDoNothing();
-  }
+    .onConflictDoNothing();
 
   const brandSeeds = [
     { name: "Nike", logoUrl: "/img/nike.png" },

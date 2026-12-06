@@ -2,34 +2,29 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ShieldCheck, Sparkles, Truck, Wallet } from "lucide-react";
+import {
+  ArrowRight,
+  CreditCard,
+  ShieldCheck,
+  Sparkles,
+  Truck,
+} from "lucide-react";
 import Navbar from "@/src/components/store/Navbar";
 import Footer from "@/src/components/store/Footer";
 import ProductCard, { ProductItem } from "@/src/components/store/ProductCard";
-
-interface BrandItem {
-  id: number;
-  name: string;
-  logoUrl: string | null;
-}
 
 interface CategoryItem {
   id: number;
   name: string;
   imageUrl: string | null;
+  previewImageUrl?: string | null;
 }
 
 export default function HomePage() {
-  const [brands, setBrands] = useState<BrandItem[]>([]);
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [featured, setFeatured] = useState<ProductItem[]>([]);
 
   useEffect(() => {
-    fetch("/api/brands")
-      .then((r) => r.json())
-      .then((j) => setBrands(j.data ?? []))
-      .catch(() => {});
-
     fetch("/api/categories")
       .then((r) => r.json())
       .then((j) => setCategories(j.data ?? []))
@@ -60,8 +55,8 @@ export default function HomePage() {
               </span>
             </h1>
             <p className="text-base leading-relaxed text-neutral-content/75 sm:text-lg">
-              Belanja sneakers, pakaian, dan aksesoris original dari brand
-              terbaik dunia dengan checkout instan menggunakan TokoSedia Wallet.
+              Belanja sneakers, pakaian, dan aksesoris original dengan pilihan
+              pembayaran fleksibel via COD, Transfer Bank, atau QRIS.
             </p>
             <div className="flex flex-wrap gap-3 pt-2">
               <Link href="/toko" className="btn btn-primary btn-lg gap-2 shadow-lg">
@@ -72,7 +67,7 @@ export default function HomePage() {
                 href="/profile"
                 className="btn btn-outline btn-lg border-neutral-content/25 text-neutral-content hover:bg-neutral-content/10"
               >
-                Cek Wallet & Pesanan
+                Cek Pesanan Saya
               </Link>
             </div>
           </div>
@@ -106,12 +101,16 @@ export default function HomePage() {
             <div className="stat px-4 py-4">
               <div className="stat-figure text-accent">
                 <div className="flex h-11 w-11 items-center justify-center rounded-box bg-accent/15">
-                  <Wallet className="h-5 w-5" />
+                  <CreditCard className="h-5 w-5" />
                 </div>
               </div>
-              <div className="stat-title text-xs">TokoSedia Wallet</div>
-              <div className="stat-value text-base font-bold">Instan</div>
-              <div className="stat-desc">Top up mudah & transaksi transparan</div>
+              <div className="stat-title text-xs">Pembayaran Fleksibel</div>
+              <div className="stat-value text-base font-bold">
+                COD / TF / QRIS
+              </div>
+              <div className="stat-desc">
+                Validasi bukti bayar cepat & aman
+              </div>
             </div>
 
             <div className="stat px-4 py-4">
@@ -153,7 +152,9 @@ export default function HomePage() {
               >
                 <div className="card-body items-center justify-center gap-3 p-6 text-center">
                   <img
-                    src={cat.imageUrl || "/img/shoes1.png"}
+                    src={
+                      cat.imageUrl || cat.previewImageUrl || "/img/shoes1.png"
+                    }
                     alt={cat.name}
                     className="h-20 w-20 object-contain transition-transform group-hover:scale-110"
                   />
@@ -187,27 +188,6 @@ export default function HomePage() {
             {featured.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
-          </div>
-        </section>
-      )}
-
-      {/* Brands */}
-      {brands.length > 0 && (
-        <section className="border-t border-base-300 bg-base-100 py-12">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <p className="mb-8 text-center text-xs font-semibold uppercase tracking-widest text-base-content/50">
-              Dipercaya oleh Brand Ternama
-            </p>
-            <div className="grid grid-cols-2 items-center justify-items-center gap-8 sm:grid-cols-3 md:grid-cols-5">
-              {brands.map((b) => (
-                <img
-                  key={b.id}
-                  src={b.logoUrl || "/img/nike.png"}
-                  alt={b.name}
-                  className="h-12 w-auto object-contain opacity-70 grayscale transition hover:opacity-100 hover:grayscale-0"
-                />
-              ))}
-            </div>
           </div>
         </section>
       )}

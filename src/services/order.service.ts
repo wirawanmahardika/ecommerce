@@ -9,8 +9,6 @@ import {
   productVariants,
   userAddresses,
   vouchers,
-  wallets,
-  walletTransactions,
 } from "@/src/db";
 import type { SessionUser } from "@/src/lib/auth";
 import {
@@ -18,6 +16,7 @@ import {
   buildPaginationMeta,
   PaginationParams,
 } from "@/src/lib/response";
+import { cleanupReplacedS3Urls } from "@/src/lib/s3";
 import { formatSavedAddress } from "./address.service";
 import {
   assertVoucherEligible,
@@ -25,6 +24,14 @@ import {
 } from "./voucher.service";
 
 export type OrderStatus = (typeof orders.$inferSelect)["status"];
+export type PaymentMethod = (typeof orders.$inferSelect)["paymentMethod"];
+export type PaymentStatus = (typeof orders.$inferSelect)["paymentStatus"];
+
+const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+  cod: "COD (Bayar di Tempat)",
+  transfer: "Transfer Bank",
+  qris: "QRIS",
+};
 
 const SHIPPING_FEE = 15000;
 
@@ -38,7 +45,12 @@ const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
 };
 
 export async function listOrders(
-  params: { userId: string; isAdminScope: boolean; status?: OrderStatus },
+  params: {
+    userId: string;
+    isAdminScope: boolean;
+    status?: OrderStatus;
+    paymentStatus?: PaymentStatus;
+  },
   pagination: PaginationParams
 ) {
   const countConditions = [];
@@ -48,10 +60,14 @@ export async function listOrders(
   if (params.status) {
     countConditions.push(eq(orders.status, params.status));
   }
+  if (params.paymentStatus) {
+    countConditions.push(eq(orders.paymentStatus, params.paymentStatus));
+  }
 
   const queryWhere: Record<string, unknown> = {};
   if (!params.isAdminScope) queryWhere.userId = params.userId;
   if (params.status) queryWhere.status = params.status;
+  if (params.paymentStatus) queryWhere.paymentStatus = params.paymentStatus;
 
   const [countResult, rows] = await Promise.all([
     db
@@ -102,6 +118,8 @@ export async function createOrder(
     shippingAddress?: string;
     addressId?: number | null;
     voucherCode?: string | null;
+    paymentMethod: PaymentMethod;
+    paymentProofUrl?: string | null;
     items?: Array<{
       productId: number;
       variantId?: number | null;
@@ -369,19 +387,15 @@ export async function createOrder(
 
     const totalAmount = Math.max(0, subtotal - discountAmount) + SHIPPING_FEE;
 
-    // Atomic conditional balance deduction prevents double-spending under concurrency
-    const [updatedWallet] = await tx
-      .update(wallets)
-      .set({
-        balance: sql`${wallets.balance} - ${totalAmount}`,
-        updatedAt: new Date(),
-      })
-      .where(and(eq(wallets.userId, userId), gte(wallets.balance, totalAmount)))
-      .returning();
-
-    if (!updatedWallet) {
-      throw new AppError("Saldo wallet tidak mencukupi", 402);
-    }
+    const paymentMethod = input.paymentMethod ?? "cod";
+    const proofUrl =
+      paymentMethod === "cod" ? null : input.paymentProofUrl?.trim() || null;
+    const initialPaymentStatus: PaymentStatus =
+      paymentMethod === "cod"
+        ? "unpaid"
+        : proofUrl
+          ? "waiting_verification"
+          : "unpaid";
 
     const [newOrder] = await tx
       .insert(orders)
@@ -391,6 +405,9 @@ export async function createOrder(
         voucherCode: appliedVoucherCode,
         discountAmount,
         status: "pending",
+        paymentMethod,
+        paymentStatus: initialPaymentStatus,
+        paymentProofUrl: proofUrl,
         subtotal,
         shippingFee: SHIPPING_FEE,
         totalAmount,
@@ -405,23 +422,21 @@ export async function createOrder(
       }))
     );
 
-    await tx.insert(walletTransactions).values({
-      walletId: updatedWallet.id,
-      userId,
-      orderId: newOrder.id,
-      type: "payment",
-      amount: totalAmount,
-      balanceBefore: updatedWallet.balance + totalAmount,
-      balanceAfter: updatedWallet.balance,
-      description: `Pembayaran pesanan #${newOrder.id}`,
-    });
+    const paymentLabel = PAYMENT_METHOD_LABELS[paymentMethod];
+    const proofInfo =
+      paymentMethod === "cod"
+        ? ""
+        : proofUrl
+          ? " — bukti pembayaran diunggah, menunggu validasi admin"
+          : " — menunggu upload bukti pembayaran";
+    const voucherInfo = appliedVoucherCode
+      ? ` (Voucher: ${appliedVoucherCode})`
+      : "";
 
     await tx.insert(orderStatusHistory).values({
       orderId: newOrder.id,
       status: "pending",
-      note: appliedVoucherCode
-        ? `Pesanan dibuat & dibayar dengan Wallet (Voucher: ${appliedVoucherCode})`
-        : "Pesanan dibuat & dibayar dengan Wallet",
+      note: `Pesanan dibuat via ${paymentLabel}${voucherInfo}${proofInfo}`,
       actorId: userId,
     });
 
@@ -430,6 +445,168 @@ export async function createOrder(
     }
 
     return newOrder;
+  });
+}
+
+export async function submitPaymentProof(params: {
+  orderId: number;
+  userId: string;
+  paymentProofUrl: string;
+}) {
+  const { orderId, userId, paymentProofUrl } = params;
+
+  const { updated, previousProofUrl } = await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(orders)
+      .where(eq(orders.id, orderId))
+      .limit(1);
+
+    if (!existing) {
+      throw new AppError("Pesanan tidak ditemukan", 404);
+    }
+
+    if (existing.userId !== userId) {
+      throw new AppError("Tidak memiliki izin mengakses pesanan ini", 403);
+    }
+
+    if (existing.status !== "pending") {
+      throw new AppError(
+        "Bukti pembayaran hanya dapat diunggah untuk pesanan berstatus pending",
+        400
+      );
+    }
+
+    if (existing.paymentMethod === "cod") {
+      throw new AppError(
+        "Pesanan COD tidak memerlukan upload bukti pembayaran",
+        400
+      );
+    }
+
+    if (existing.paymentStatus === "paid") {
+      throw new AppError("Pembayaran pesanan ini sudah tervalidasi", 400);
+    }
+
+    const [saved] = await tx
+      .update(orders)
+      .set({
+        paymentProofUrl: paymentProofUrl.trim(),
+        paymentStatus: "waiting_verification",
+        paymentNote: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(orders.id, orderId))
+      .returning();
+
+    await tx.insert(orderStatusHistory).values({
+      orderId: saved.id,
+      status: saved.status,
+      note: `Bukti pembayaran (${PAYMENT_METHOD_LABELS[saved.paymentMethod]}) diunggah oleh pembeli — menunggu validasi admin`,
+      actorId: userId,
+    });
+
+    return {
+      updated: saved,
+      previousProofUrl: existing.paymentProofUrl,
+    };
+  });
+
+  if (previousProofUrl && previousProofUrl !== updated.paymentProofUrl) {
+    await cleanupReplacedS3Urls([previousProofUrl], [updated.paymentProofUrl]);
+  }
+
+  return updated;
+}
+
+export async function validateOrderPayment(params: {
+  orderId: number;
+  action: "approve" | "reject";
+  note?: string | null;
+  actor: SessionUser;
+}) {
+  const { orderId, action, note, actor } = params;
+
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(orders)
+      .where(eq(orders.id, orderId))
+      .limit(1);
+
+    if (!existing) {
+      throw new AppError("Pesanan tidak ditemukan", 404);
+    }
+
+    if (existing.status !== "pending") {
+      throw new AppError(
+        "Validasi pembayaran hanya berlaku untuk pesanan berstatus pending",
+        400
+      );
+    }
+
+    if (existing.paymentMethod === "cod") {
+      throw new AppError(
+        "Pesanan COD tidak memerlukan validasi bukti pembayaran",
+        400
+      );
+    }
+
+    if (action === "approve") {
+      if (!existing.paymentProofUrl) {
+        throw new AppError(
+          "Pembeli belum mengunggah bukti pembayaran",
+          400
+        );
+      }
+
+      const [saved] = await tx
+        .update(orders)
+        .set({
+          paymentStatus: "paid",
+          paymentVerifiedAt: new Date(),
+          paymentNote: note?.trim() || null,
+          updatedAt: new Date(),
+        })
+        .where(eq(orders.id, orderId))
+        .returning();
+
+      await tx.insert(orderStatusHistory).values({
+        orderId: saved.id,
+        status: saved.status,
+        note: note?.trim()
+          ? `Pembayaran divalidasi (Lunas) oleh admin: ${note.trim()}`
+          : "Pembayaran divalidasi (Lunas) oleh admin — pesanan siap diproses",
+        actorId: actor.id,
+        actorName: actor.username,
+      });
+
+      return saved;
+    }
+
+    const rejectReason =
+      note?.trim() || "Bukti pembayaran ditolak, silakan unggah ulang";
+
+    const [saved] = await tx
+      .update(orders)
+      .set({
+        paymentStatus: "rejected",
+        paymentVerifiedAt: null,
+        paymentNote: rejectReason,
+        updatedAt: new Date(),
+      })
+      .where(eq(orders.id, orderId))
+      .returning();
+
+    await tx.insert(orderStatusHistory).values({
+      orderId: saved.id,
+      status: saved.status,
+      note: `Bukti pembayaran ditolak oleh admin: ${rejectReason}`,
+      actorId: actor.id,
+      actorName: actor.username,
+    });
+
+    return saved;
   });
 }
 
@@ -475,12 +652,26 @@ export async function updateOrderStatus(params: {
       );
     }
 
-    // Conditional update ensures concurrent requests cannot double-cancel or double-refund
+    if (
+      nextStatus === "processing" &&
+      (existing.paymentMethod === "transfer" ||
+        existing.paymentMethod === "qris") &&
+      existing.paymentStatus !== "paid"
+    ) {
+      throw new AppError(
+        "Pembayaran Transfer/QRIS harus divalidasi oleh admin terlebih dahulu sebelum pesanan diproses",
+        400
+      );
+    }
+
+    // Conditional update ensures concurrent requests cannot double-cancel
     const updatePayload: {
       status: OrderStatus;
       updatedAt: Date;
       courier?: string | null;
       trackingNumber?: string | null;
+      paymentStatus?: PaymentStatus;
+      paymentVerifiedAt?: Date;
     } = {
       status: nextStatus,
       updatedAt: new Date(),
@@ -493,6 +684,11 @@ export async function updateOrderStatus(params: {
       if (trackingNumber !== undefined) {
         updatePayload.trackingNumber = trackingNumber?.trim() || null;
       }
+    }
+
+    if (nextStatus === "completed" && existing.paymentMethod === "cod") {
+      updatePayload.paymentStatus = "paid";
+      updatePayload.paymentVerifiedAt = new Date();
     }
 
     const [transitioned] = await tx
@@ -552,30 +748,6 @@ export async function updateOrderStatus(params: {
           })
           .where(eq(vouchers.id, transitioned.voucherId));
       }
-
-      const [refundedWallet] = await tx
-        .update(wallets)
-        .set({
-          balance: sql`${wallets.balance} + ${transitioned.totalAmount}`,
-          updatedAt: new Date(),
-        })
-        .where(eq(wallets.userId, transitioned.userId))
-        .returning();
-
-      if (!refundedWallet) {
-        throw new AppError("Wallet pengguna tidak ditemukan untuk refund", 500);
-      }
-
-      await tx.insert(walletTransactions).values({
-        walletId: refundedWallet.id,
-        userId: transitioned.userId,
-        orderId: transitioned.id,
-        type: "refund",
-        amount: transitioned.totalAmount,
-        balanceBefore: refundedWallet.balance - transitioned.totalAmount,
-        balanceAfter: refundedWallet.balance,
-        description: `Refund pembatalan pesanan #${transitioned.id}`,
-      });
     }
 
     const statusNotes: Record<OrderStatus, string> = {
@@ -590,8 +762,7 @@ export async function updateOrderStatus(params: {
         actor.role === "admin"
           ? "Pesanan ditandai selesai oleh admin"
           : "Pesanan dikonfirmasi diterima oleh pembeli",
-      cancelled:
-        "Pesanan dibatalkan; stok produk & saldo wallet dikembalikan otomatis",
+      cancelled: "Pesanan dibatalkan; stok produk dikembalikan otomatis",
     };
 
     await tx.insert(orderStatusHistory).values({

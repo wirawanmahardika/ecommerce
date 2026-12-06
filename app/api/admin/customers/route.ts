@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { and, count, desc, eq, ilike, or, SQL } from "drizzle-orm";
-import { db, users, wallets } from "@/src/db";
+import { db, users } from "@/src/db";
 import { requireAdmin } from "@/src/lib/auth";
 import {
   handleApiError,
@@ -46,10 +46,8 @@ export async function GET(req: NextRequest) {
           role: users.role,
           avatarUrl: users.avatarUrl,
           createdAt: users.createdAt,
-          balance: wallets.balance,
         })
         .from(users)
-        .leftJoin(wallets, eq(users.id, wallets.userId))
         .where(whereClause)
         .orderBy(desc(users.createdAt))
         .limit(pagination.limit)

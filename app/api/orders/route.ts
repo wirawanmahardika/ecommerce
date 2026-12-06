@@ -7,7 +7,11 @@ import {
   okPaginated,
   parsePagination,
 } from "@/src/lib/response";
-import { checkoutSchema, orderStatusSchema } from "@/src/lib/validators";
+import {
+  checkoutSchema,
+  orderStatusSchema,
+  paymentStatusSchema,
+} from "@/src/lib/validators";
 import { createOrder, listOrders } from "@/src/services/order.service";
 
 export async function GET(req: NextRequest) {
@@ -22,12 +26,19 @@ export async function GET(req: NextRequest) {
     const parsedStatus = statusParam
       ? orderStatusSchema.safeParse(statusParam)
       : null;
+    const paymentStatusParam = sp.get("paymentStatus");
+    const parsedPaymentStatus = paymentStatusParam
+      ? paymentStatusSchema.safeParse(paymentStatusParam)
+      : null;
 
     const { items, meta } = await listOrders(
       {
         userId: auth.user.id,
         isAdminScope,
         status: parsedStatus?.success ? parsedStatus.data : undefined,
+        paymentStatus: parsedPaymentStatus?.success
+          ? parsedPaymentStatus.data
+          : undefined,
       },
       pagination
     );

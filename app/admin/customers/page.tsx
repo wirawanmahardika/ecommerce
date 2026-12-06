@@ -1,13 +1,12 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
-import { Search, Trash2, Wallet, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Search, Trash2 } from "lucide-react";
 import ConfirmModal from "@/src/components/admin/ConfirmModal";
 import PaginationBar, {
   PaginationMeta,
 } from "@/src/components/admin/PaginationBar";
 import { useToast } from "@/src/components/admin/ToastProvider";
-import { formatCurrency } from "@/src/lib/utils";
 
 interface CustomerRow {
   id: string;
@@ -15,7 +14,6 @@ interface CustomerRow {
   username: string;
   email: string;
   role: "user" | "admin";
-  balance: number | null;
 }
 
 export default function AdminCustomersPage() {
@@ -28,8 +26,6 @@ export default function AdminCustomersPage() {
   const [roleFilter, setRoleFilter] = useState("");
   const [loading, setLoading] = useState(true);
 
-  const [walletTarget, setWalletTarget] = useState<CustomerRow | null>(null);
-  const [newBalance, setNewBalance] = useState("");
   const [pendingDelete, setPendingDelete] = useState<CustomerRow | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -54,43 +50,6 @@ export default function AdminCustomersPage() {
   useEffect(() => {
     load();
   }, [load]);
-
-  const openWalletModal = (customer: CustomerRow) => {
-    setWalletTarget(customer);
-    setNewBalance(String(customer.balance ?? 0));
-  };
-
-  const handleSaveBalance = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!walletTarget) return;
-    const balance = parseInt(newBalance, 10);
-    if (Number.isNaN(balance) || balance < 0) {
-      toast("Saldo harus berupa angka non-negatif", "error");
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const res = await fetch(`/api/admin/customers/${walletTarget.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ balance }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        toast(json.message ?? "Gagal memperbarui saldo", "error");
-        return;
-      }
-      toast(
-        `Saldo @${walletTarget.username} diperbarui & dicatat ke ledger`,
-        "success"
-      );
-      setWalletTarget(null);
-      load();
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   const handleToggleRole = async (customer: CustomerRow) => {
     const nextRole = customer.role === "admin" ? "user" : "admin";
@@ -132,7 +91,7 @@ export default function AdminCustomersPage() {
       <div>
         <h1 className="text-2xl font-bold">Kelola Customer</h1>
         <p className="mt-1 text-sm text-base-content/60">
-          Lihat daftar pengguna, atur role, dan kelola saldo wallet secara teraudit.
+          Lihat daftar pengguna dan kelola hak akses role customer.
         </p>
       </div>
 
@@ -181,7 +140,6 @@ export default function AdminCustomersPage() {
                 <th>Nama</th>
                 <th>Email</th>
                 <th>Role</th>
-                <th>Saldo Wallet</th>
                 <th className="text-right">Aksi</th>
               </tr>
             </thead>
@@ -205,19 +163,8 @@ export default function AdminCustomersPage() {
                       {c.role}
                     </button>
                   </td>
-                  <td className="font-semibold text-primary">
-                    {formatCurrency(c.balance ?? 0)}
-                  </td>
                   <td className="text-right">
                     <div className="inline-flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => openWalletModal(c)}
-                        className="btn btn-outline btn-xs gap-1 border-base-300"
-                      >
-                        <Wallet className="h-3.5 w-3.5" />
-                        Ubah Saldo
-                      </button>
                       <button
                         type="button"
                         onClick={() => setPendingDelete(c)}
@@ -233,7 +180,7 @@ export default function AdminCustomersPage() {
               {!loading && customers.length === 0 && (
                 <tr>
                   <td
-                    colSpan={5}
+                    colSpan={4}
                     className="py-10 text-center text-base-content/50"
                   >
                     Tidak ada customer ditemukan.
@@ -242,7 +189,7 @@ export default function AdminCustomersPage() {
               )}
               {loading && (
                 <tr>
-                  <td colSpan={5} className="py-10 text-center">
+                  <td colSpan={4} className="py-10 text-center">
                     <span className="loading loading-spinner loading-md text-primary" />
                   </td>
                 </tr>
@@ -252,73 +199,6 @@ export default function AdminCustomersPage() {
         </div>
         <PaginationBar meta={meta} onPageChange={setPage} />
       </div>
-
-      {walletTarget && (
-        <div className="modal modal-open">
-          <div className="modal-box max-w-md">
-            <div className="flex items-center justify-between border-b border-base-200 pb-3">
-              <h3 className="text-base font-bold">
-                Penyesuaian Saldo Wallet (@{walletTarget.username})
-              </h3>
-              <button
-                type="button"
-                onClick={() => setWalletTarget(null)}
-                className="btn btn-ghost btn-square btn-sm"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <form onSubmit={handleSaveBalance} className="mt-4 space-y-4">
-              <div className="rounded-box bg-base-200/70 p-3 text-sm">
-                <span className="text-base-content/60">Saldo Saat Ini:</span>{" "}
-                <span className="font-bold text-primary">
-                  {formatCurrency(walletTarget.balance ?? 0)}
-                </span>
-              </div>
-              <div>
-                <label className="label text-xs font-semibold">
-                  Saldo Baru (Rp)
-                </label>
-                <input
-                  type="number"
-                  required
-                  min={0}
-                  value={newBalance}
-                  onChange={(e) => setNewBalance(e.target.value)}
-                  className="input input-bordered input-sm w-full"
-                />
-                <p className="mt-1 text-xs text-base-content/60">
-                  Perubahan akan otomatis dicatat sebagai mutasi{" "}
-                  <code>adjustment</code> di ledger wallet.
-                </p>
-              </div>
-              <div className="modal-action">
-                <button
-                  type="button"
-                  onClick={() => setWalletTarget(null)}
-                  className="btn btn-ghost btn-sm"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="btn btn-primary btn-sm"
-                >
-                  {submitting && (
-                    <span className="loading loading-spinner loading-xs" />
-                  )}
-                  Simpan Saldo
-                </button>
-              </div>
-            </form>
-          </div>
-          <div
-            className="modal-backdrop bg-black/40"
-            onClick={() => setWalletTarget(null)}
-          />
-        </div>
-      )}
 
       <ConfirmModal
         open={Boolean(pendingDelete)}

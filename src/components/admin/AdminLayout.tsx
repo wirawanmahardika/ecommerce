@@ -12,7 +12,6 @@ import {
   Package,
   ShoppingBag,
   Tag,
-  Tags,
   TicketPercent,
   Users,
   X,
@@ -98,7 +97,6 @@ export default function AdminLayoutShell({
       items: [
         { href: "/admin/products", label: "Products", icon: Package },
         { href: "/admin/categories", label: "Categories", icon: Tag },
-        { href: "/admin/brands", label: "Brands", icon: Tags },
       ],
     },
     {

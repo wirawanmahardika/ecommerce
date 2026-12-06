@@ -4,12 +4,17 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Banknote,
+  Building2,
+  CreditCard,
   MapPin,
   Minus,
   Plus,
+  QrCode,
   ShoppingBag,
   TicketPercent,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import Navbar from "@/src/components/store/Navbar";
@@ -48,13 +53,17 @@ interface AppliedVoucher {
   discountAmount: number;
 }
 
+type PaymentMethod = "cod" | "transfer" | "qris";
+
 export default function CartPage() {
   const [items, setItems] = useState<CartItemRow[]>([]);
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState<number | "manual">(
     "manual"
   );
-  const [balance, setBalance] = useState<number>(0);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
+  const [paymentProofUrl, setPaymentProofUrl] = useState<string>("");
+  const [uploadingProof, setUploadingProof] = useState(false);
   const [shippingAddress, setShippingAddress] = useState("");
   const [voucherInput, setVoucherInput] = useState("");
   const [appliedVoucher, setAppliedVoucher] = useState<AppliedVoucher | null>(
@@ -79,7 +88,6 @@ export default function CartPage() {
           router.push("/login");
           return;
         }
-        setBalance(meJson.data.balance ?? 0);
 
         if (cartRes.ok) {
           const cartJson = await cartRes.json();
@@ -169,6 +177,30 @@ export default function CartPage() {
     }
   };
 
+  const handleUploadProof = async (file: File) => {
+    setErrorMsg(null);
+    setUploadingProof(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("folder", "payments");
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        body: formData,
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setErrorMsg(json.message ?? "Gagal mengunggah bukti pembayaran");
+        return;
+      }
+      setPaymentProofUrl(json.data.url);
+    } catch {
+      setErrorMsg("Gagal mengunggah bukti pembayaran");
+    } finally {
+      setUploadingProof(false);
+    }
+  };
+
   const handleCheckout = async () => {
     setErrorMsg(null);
     const usingSaved = selectedAddressId !== "manual";
@@ -186,6 +218,9 @@ export default function CartPage() {
           addressId: usingSaved ? selectedAddressId : null,
           shippingAddress: usingSaved ? undefined : shippingAddress.trim(),
           voucherCode: appliedVoucher ? appliedVoucher.code : null,
+          paymentMethod,
+          paymentProofUrl:
+            paymentMethod === "cod" ? null : paymentProofUrl || null,
         }),
       });
       const json = await res.json();
@@ -383,17 +418,192 @@ export default function CartPage() {
                   </div>
                 </div>
 
-                <div className="alert alert-soft text-xs">
-                  <span>
-                    Saldo Wallet Anda:{" "}
-                    <strong
-                      className={
-                        balance < total ? "text-error" : "text-primary"
-                      }
+                {/* Payment Method Picker */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-base-content/70">
+                    <CreditCard className="h-3.5 w-3.5 text-primary" />
+                    Metode Pembayaran
+                  </div>
+
+                  <div className="space-y-2">
+                    <label
+                      className={`flex cursor-pointer items-start gap-2.5 rounded-box border p-3 text-xs transition ${
+                        paymentMethod === "cod"
+                          ? "border-primary bg-primary/5"
+                          : "border-base-300 hover:border-primary/40"
+                      }`}
                     >
-                      {formatCurrency(balance)}
-                    </strong>
-                  </span>
+                      <input
+                        type="radio"
+                        name="payment_method"
+                        checked={paymentMethod === "cod"}
+                        onChange={() => setPaymentMethod("cod")}
+                        className="radio radio-primary radio-xs mt-0.5"
+                      />
+                      <div className="flex-1">
+                        <div className="flex items-center gap-1.5 font-bold">
+                          <Banknote className="h-3.5 w-3.5 text-success" />
+                          COD (Bayar di Tempat)
+                        </div>
+                        <p className="mt-0.5 text-base-content/60">
+                          Bayar tunai langsung ke kurir saat paket tiba.
+                        </p>
+                      </div>
+                    </label>
+
+                    <label
+                      className={`flex cursor-pointer items-start gap-2.5 rounded-box border p-3 text-xs transition ${
+                        paymentMethod === "transfer"
+                          ? "border-primary bg-primary/5"
+                          : "border-base-300 hover:border-primary/40"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="payment_method"
+                        checked={paymentMethod === "transfer"}
+                        onChange={() => setPaymentMethod("transfer")}
+                        className="radio radio-primary radio-xs mt-0.5"
+                      />
+                      <div className="flex-1">
+                        <div className="flex items-center gap-1.5 font-bold">
+                          <Building2 className="h-3.5 w-3.5 text-info" />
+                          Transfer Bank
+                        </div>
+                        <p className="mt-0.5 text-base-content/60">
+                          Transfer ke rekening toko &amp; unggah bukti bayar
+                          untuk validasi admin.
+                        </p>
+                      </div>
+                    </label>
+
+                    <label
+                      className={`flex cursor-pointer items-start gap-2.5 rounded-box border p-3 text-xs transition ${
+                        paymentMethod === "qris"
+                          ? "border-primary bg-primary/5"
+                          : "border-base-300 hover:border-primary/40"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="payment_method"
+                        checked={paymentMethod === "qris"}
+                        onChange={() => setPaymentMethod("qris")}
+                        className="radio radio-primary radio-xs mt-0.5"
+                      />
+                      <div className="flex-1">
+                        <div className="flex items-center gap-1.5 font-bold">
+                          <QrCode className="h-3.5 w-3.5 text-secondary" />
+                          QRIS
+                        </div>
+                        <p className="mt-0.5 text-base-content/60">
+                          Bayar via e-wallet / m-banking &amp; unggah bukti
+                          transaksi.
+                        </p>
+                      </div>
+                    </label>
+                  </div>
+
+                  {paymentMethod === "transfer" && (
+                    <div className="rounded-box border border-info/30 bg-info/10 p-3 text-xs space-y-1">
+                      <p className="font-bold text-info">
+                        Instruksi Transfer Bank
+                      </p>
+                      <p>
+                        BCA: <strong className="font-mono">1234-5678-90</strong>{" "}
+                        a.n. TokoSedia Official
+                      </p>
+                      <p>
+                        Mandiri:{" "}
+                        <strong className="font-mono">9876-5432-10</strong>{" "}
+                        a.n. TokoSedia Official
+                      </p>
+                      <p className="text-base-content/70">
+                        Total transfer:{" "}
+                        <strong>{formatCurrency(total)}</strong>
+                      </p>
+                    </div>
+                  )}
+
+                  {paymentMethod === "qris" && (
+                    <div className="rounded-box border border-secondary/30 bg-secondary/10 p-3 text-xs space-y-1.5">
+                      <p className="font-bold text-secondary">
+                        Instruksi Pembayaran QRIS
+                      </p>
+                      <p>
+                        Merchant: <strong>TokoSedia Official</strong> (NMID:
+                        ID1026001234567)
+                      </p>
+                      <p className="text-base-content/70">
+                        Scan QRIS melalui aplikasi m-banking / e-wallet sebesar{" "}
+                        <strong>{formatCurrency(total)}</strong>, lalu unggah
+                        bukti bayar di bawah.
+                      </p>
+                    </div>
+                  )}
+
+                  {(paymentMethod === "transfer" ||
+                    paymentMethod === "qris") && (
+                    <div className="space-y-2 rounded-box border border-dashed border-base-300 bg-base-200/50 p-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold">
+                          Upload Bukti Pembayaran
+                        </span>
+                        <span className="text-[11px] text-base-content/50">
+                          Bisa sekarang atau nanti di Profil
+                        </span>
+                      </div>
+
+                      {paymentProofUrl ? (
+                        <div className="flex items-center gap-3 rounded-box bg-base-100 p-2 border border-base-300">
+                          <img
+                            src={paymentProofUrl}
+                            alt="Bukti pembayaran"
+                            className="h-14 w-14 rounded-box object-cover"
+                          />
+                          <div className="flex-1 text-xs">
+                            <p className="font-semibold text-success">
+                              Bukti berhasil diunggah
+                            </p>
+                            <a
+                              href={paymentProofUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="link link-primary text-[11px]"
+                            >
+                              Lihat gambar
+                            </a>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setPaymentProofUrl("")}
+                            className="btn btn-ghost btn-xs btn-square text-error"
+                            aria-label="Hapus bukti"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <label className="btn btn-outline btn-xs btn-block gap-1.5 border-base-300">
+                          <Upload className="h-3.5 w-3.5" />
+                          {uploadingProof
+                            ? "Mengunggah..."
+                            : "Pilih Gambar Bukti Bayar"}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            disabled={uploadingProof}
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) handleUploadProof(file);
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Shipping Address Picker */}
@@ -488,7 +698,7 @@ export default function CartPage() {
 
                 <button
                   type="button"
-                  disabled={checkingOut}
+                  disabled={checkingOut || uploadingProof}
                   onClick={handleCheckout}
                   className="btn btn-primary btn-block"
                 >
@@ -497,8 +707,12 @@ export default function CartPage() {
                       <span className="loading loading-spinner loading-xs" />
                       Memproses Checkout...
                     </>
+                  ) : paymentMethod === "cod" ? (
+                    "Buat Pesanan (COD)"
+                  ) : paymentProofUrl ? (
+                    "Buat Pesanan & Kirim Bukti"
                   ) : (
-                    "Bayar dengan Wallet"
+                    "Buat Pesanan"
                   )}
                 </button>
               </div>

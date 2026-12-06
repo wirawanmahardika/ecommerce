@@ -5,17 +5,18 @@ import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   Clock,
+  CreditCard,
+  ExternalLink,
   MapPin,
   MessageSquarePlus,
   Package,
   Plus,
-  PlusCircle,
   Star,
   TicketPercent,
   Trash2,
   Truck,
+  Upload,
   User,
-  Wallet,
   X,
 } from "lucide-react";
 import Navbar from "@/src/components/store/Navbar";
@@ -28,7 +29,6 @@ interface UserProfile {
   username: string;
   email: string;
   role: string;
-  balance: number;
 }
 
 interface SavedAddress {
@@ -60,6 +60,10 @@ interface OrderReviewSummary {
 interface OrderRow {
   id: number;
   status: string;
+  paymentMethod: "cod" | "transfer" | "qris";
+  paymentStatus: "unpaid" | "waiting_verification" | "paid" | "rejected";
+  paymentProofUrl?: string | null;
+  paymentNote?: string | null;
   voucherCode?: string | null;
   discountAmount?: number;
   totalAmount: number;
@@ -95,7 +99,7 @@ export default function ProfilePage() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
-  const [topupAmount, setTopupAmount] = useState("500000");
+  const [uploadingOrderId, setUploadingOrderId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -145,19 +149,41 @@ export default function ProfilePage() {
     loadProfile();
   }, [loadProfile]);
 
-  const handleTopup = async () => {
+  const handleUploadPaymentProof = async (orderId: number, file: File) => {
     setMsg(null);
-    const res = await fetch("/api/wallet/topup", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ amount: parseInt(topupAmount, 10) }),
-    });
-    const json = await res.json();
-    if (res.ok) {
-      setMsg("Saldo wallet berhasil ditambahkan!");
+    setUploadingOrderId(orderId);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("folder", "payments");
+      const uploadRes = await fetch("/api/upload", {
+        method: "POST",
+        body: formData,
+      });
+      const uploadJson = await uploadRes.json();
+      if (!uploadRes.ok) {
+        setMsg(uploadJson.message ?? "Gagal mengunggah gambar bukti bayar");
+        return;
+      }
+
+      const proofRes = await fetch(`/api/orders/${orderId}/payment-proof`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paymentProofUrl: uploadJson.data.url }),
+      });
+      const proofJson = await proofRes.json();
+      if (!proofRes.ok) {
+        setMsg(proofJson.message ?? "Gagal menyimpan bukti pembayaran");
+        return;
+      }
+      setMsg(
+        `Bukti pembayaran pesanan #${orderId} berhasil diunggah, menunggu validasi admin.`
+      );
       loadProfile();
-    } else {
-      setMsg(json.message ?? "Gagal top up");
+    } catch {
+      setMsg("Terjadi kesalahan saat mengunggah bukti pembayaran");
+    } finally {
+      setUploadingOrderId(null);
     }
   };
 
@@ -267,6 +293,50 @@ export default function ProfilePage() {
     );
   };
 
+  const paymentBadge = (
+    method: OrderRow["paymentMethod"],
+    status: OrderRow["paymentStatus"]
+  ) => {
+    const methodLabel: Record<OrderRow["paymentMethod"], string> = {
+      cod: "COD",
+      transfer: "Transfer Bank",
+      qris: "QRIS",
+    };
+    const statusMap: Record<
+      OrderRow["paymentStatus"],
+      { label: string; cls: string }
+    > = {
+      unpaid: {
+        label: method === "cod" ? "Bayar di Tempat" : "Belum Upload Bukti",
+        cls: method === "cod" ? "badge-ghost" : "badge-warning",
+      },
+      waiting_verification: {
+        label: "Menunggu Validasi",
+        cls: "badge-info",
+      },
+      paid: {
+        label: "Lunas",
+        cls: "badge-success",
+      },
+      rejected: {
+        label: "Bukti Ditolak",
+        cls: "badge-error",
+      },
+    };
+    const info = statusMap[status] ?? { label: status, cls: "badge-ghost" };
+    return (
+      <>
+        <span className="badge badge-outline badge-xs gap-1 font-medium">
+          <CreditCard className="h-2.5 w-2.5" />
+          {methodLabel[method] ?? method}
+        </span>
+        <span className={`badge badge-soft badge-xs font-semibold ${info.cls}`}>
+          {info.label}
+        </span>
+      </>
+    );
+  };
+
   return (
     <div className="flex min-h-screen flex-col bg-base-200">
       <Navbar />
@@ -276,52 +346,20 @@ export default function ProfilePage() {
           <div className="skeleton h-64 w-full rounded-box" />
         ) : (
           <div className="space-y-8">
-            {/* Profile & Wallet Cards */}
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-              <div className="card card-border bg-base-100 shadow-sm md:col-span-2">
-                <div className="card-body flex-row items-center gap-4 p-6">
-                  <div className="avatar avatar-placeholder">
-                    <div className="w-16 rounded-box bg-primary/10 text-primary">
-                      <User className="h-8 w-8" />
-                    </div>
-                  </div>
-                  <div>
-                    <h1 className="text-xl font-bold">{user.fullname}</h1>
-                    <p className="text-sm text-base-content/60">
-                      @{user.username}
-                    </p>
-                    <p className="text-sm text-base-content/60">{user.email}</p>
+            {/* Profile Card */}
+            <div className="card card-border bg-base-100 shadow-sm">
+              <div className="card-body flex-row items-center gap-4 p-6">
+                <div className="avatar avatar-placeholder">
+                  <div className="w-16 rounded-box bg-primary/10 text-primary">
+                    <User className="h-8 w-8" />
                   </div>
                 </div>
-              </div>
-
-              <div className="card bg-linear-to-br from-neutral to-teal-900 text-neutral-content shadow-sm">
-                <div className="card-body justify-between p-6">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium uppercase tracking-wider text-teal-200">
-                      TokoSedia Wallet
-                    </span>
-                    <Wallet className="h-5 w-5 text-teal-300" />
-                  </div>
-                  <p className="my-2 text-2xl font-extrabold">
-                    {formatCurrency(user.balance ?? 0)}
+                <div>
+                  <h1 className="text-xl font-bold">{user.fullname}</h1>
+                  <p className="text-sm text-base-content/60">
+                    @{user.username}
                   </p>
-                  <div className="join w-full">
-                    <input
-                      type="number"
-                      value={topupAmount}
-                      onChange={(e) => setTopupAmount(e.target.value)}
-                      className="input input-sm join-item w-full border-white/20 bg-white/10 text-xs text-white placeholder:text-white/50"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleTopup}
-                      className="btn btn-primary btn-sm join-item shrink-0"
-                    >
-                      <PlusCircle className="h-3.5 w-3.5" />
-                      Top Up
-                    </button>
-                  </div>
+                  <p className="text-sm text-base-content/60">{user.email}</p>
                 </div>
               </div>
             </div>
@@ -447,6 +485,10 @@ export default function ProfilePage() {
                               Order #{order.id}
                             </span>
                             {statusBadge(order.status)}
+                            {paymentBadge(
+                              order.paymentMethod,
+                              order.paymentStatus
+                            )}
                             {order.voucherCode && (
                               <span className="badge badge-soft badge-success badge-xs gap-1 font-mono">
                                 <TicketPercent className="h-3 w-3" />
@@ -524,6 +566,72 @@ export default function ProfilePage() {
                             );
                           })}
                         </div>
+
+                        {/* Payment Proof Section for Transfer / QRIS */}
+                        {(order.paymentMethod === "transfer" ||
+                          order.paymentMethod === "qris") && (
+                          <div className="mt-3 rounded-box border border-base-200 bg-base-200/40 p-3 text-xs space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="space-y-0.5">
+                                <p className="font-semibold">
+                                  Pembayaran{" "}
+                                  {order.paymentMethod === "transfer"
+                                    ? "Transfer Bank (BCA 1234-5678-90 / Mandiri 9876-5432-10)"
+                                    : "QRIS TokoSedia Official"}
+                                </p>
+                                {order.paymentStatus === "rejected" &&
+                                  order.paymentNote && (
+                                    <p className="font-medium text-error">
+                                      Catatan Admin: {order.paymentNote}
+                                    </p>
+                                  )}
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2">
+                                {order.paymentProofUrl && (
+                                  <a
+                                    href={order.paymentProofUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="btn btn-ghost btn-xs gap-1"
+                                  >
+                                    <ExternalLink className="h-3 w-3" />
+                                    Lihat Bukti
+                                  </a>
+                                )}
+
+                                {order.status === "pending" &&
+                                  (order.paymentStatus === "unpaid" ||
+                                    order.paymentStatus === "rejected") && (
+                                    <label className="btn btn-primary btn-xs gap-1">
+                                      <Upload className="h-3 w-3" />
+                                      {uploadingOrderId === order.id
+                                        ? "Mengunggah..."
+                                        : order.paymentStatus === "rejected"
+                                          ? "Unggah Ulang Bukti"
+                                          : "Upload Bukti Bayar"}
+                                      <input
+                                        type="file"
+                                        accept="image/*"
+                                        disabled={uploadingOrderId === order.id}
+                                        className="hidden"
+                                        onChange={(e) => {
+                                          const file = e.target.files?.[0];
+                                          if (file) {
+                                            handleUploadPaymentProof(
+                                              order.id,
+                                              file
+                                            );
+                                          }
+                                          e.target.value = "";
+                                        }}
+                                      />
+                                    </label>
+                                  )}
+                              </div>
+                            </div>
+                          </div>
+                        )}
 
                         {order.statusHistory &&
                           order.statusHistory.length > 0 && (

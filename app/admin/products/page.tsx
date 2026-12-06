@@ -63,8 +63,8 @@ export default function AdminProductsPage() {
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [brandId, setBrandId] = useState("");
-  const [categoryId, setCategoryId] = useState("");
+  const [brandName, setBrandName] = useState("");
+  const [categoryName, setCategoryName] = useState("");
   const [price, setPrice] = useState("");
   const [stock, setStock] = useState("");
   const [imageUrl, setImageUrl] = useState("");
@@ -95,7 +95,7 @@ export default function AdminProductsPage() {
     loadProducts();
   }, [loadProducts]);
 
-  useEffect(() => {
+  const loadOptions = useCallback(() => {
     fetch("/api/brands")
       .then((r) => r.json())
       .then((j) => setBrands(j.data ?? []))
@@ -106,12 +106,16 @@ export default function AdminProductsPage() {
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    loadOptions();
+  }, [loadOptions]);
+
   const openCreate = () => {
     setEditing(null);
     setName("");
     setDescription("");
-    setBrandId(brands[0]?.id ? String(brands[0].id) : "");
-    setCategoryId(categories[0]?.id ? String(categories[0].id) : "");
+    setBrandName("");
+    setCategoryName("");
     setPrice("");
     setStock("");
     setImageUrl("");
@@ -125,8 +129,16 @@ export default function AdminProductsPage() {
     setEditing(p);
     setName(p.name);
     setDescription(p.description ?? "");
-    setBrandId(String(p.brandId));
-    setCategoryId(String(p.categoryId));
+    setBrandName(
+      p.brandName ??
+        brands.find((b) => b.id === p.brandId)?.name ??
+        ""
+    );
+    setCategoryName(
+      p.categoryName ??
+        categories.find((c) => c.id === p.categoryId)?.name ??
+        ""
+    );
     setPrice(String(p.price));
     setStock(String(p.stock));
     setImageUrl(p.imageUrl ?? "");
@@ -176,8 +188,8 @@ export default function AdminProductsPage() {
       const payload = {
         name,
         description,
-        brandId: Number(brandId),
-        categoryId: Number(categoryId),
+        brandName: brandName.trim(),
+        categoryName: categoryName.trim(),
         price: Number(price),
         stock: Number(stock),
         imageUrl: imageUrl || null,
@@ -224,6 +236,7 @@ export default function AdminProductsPage() {
       );
       setModalOpen(false);
       loadProducts();
+      loadOptions();
     } finally {
       setSaving(false);
     }
@@ -457,33 +470,43 @@ export default function AdminProductsPage() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="label text-xs font-semibold">Brand</label>
-                  <select
-                    value={brandId}
-                    onChange={(e) => setBrandId(e.target.value)}
-                    className="select select-bordered select-sm w-full"
+                  <input
+                    type="text"
+                    list="brand-options"
                     required
-                  >
+                    value={brandName}
+                    onChange={(e) => setBrandName(e.target.value)}
+                    placeholder="Contoh: Nike, Erigo"
+                    className="input input-bordered input-sm w-full"
+                  />
+                  <datalist id="brand-options">
                     {brands.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
+                      <option key={b.id} value={b.name} />
                     ))}
-                  </select>
+                  </datalist>
+                  <p className="mt-1 text-[11px] text-base-content/50">
+                    Pilih yang sudah ada atau ketik baru (otomatis dibuat).
+                  </p>
                 </div>
                 <div>
                   <label className="label text-xs font-semibold">Kategori</label>
-                  <select
-                    value={categoryId}
-                    onChange={(e) => setCategoryId(e.target.value)}
-                    className="select select-bordered select-sm w-full"
+                  <input
+                    type="text"
+                    list="category-options"
                     required
-                  >
+                    value={categoryName}
+                    onChange={(e) => setCategoryName(e.target.value)}
+                    placeholder="Contoh: Sneakers, Jaket"
+                    className="input input-bordered input-sm w-full"
+                  />
+                  <datalist id="category-options">
                     {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
+                      <option key={c.id} value={c.name} />
                     ))}
-                  </select>
+                  </datalist>
+                  <p className="mt-1 text-[11px] text-base-content/50">
+                    Pilih yang sudah ada atau ketik baru (otomatis dibuat).
+                  </p>
                 </div>
               </div>
 

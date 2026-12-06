@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireAdmin } from "@/src/lib/auth";
 import { fail, handleApiError, ok } from "@/src/lib/response";
-import { productSchema } from "@/src/lib/validators";
+import { updateProductSchema } from "@/src/lib/validators";
 import {
   deleteProduct,
   getProductByIdOrSlug,
@@ -40,7 +40,7 @@ export async function PATCH(
     }
 
     const body = await req.json();
-    const parsed = productSchema.partial().safeParse(body);
+    const parsed = updateProductSchema.safeParse(body);
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Data tidak valid", 400);
     }

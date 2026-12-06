@@ -3,7 +3,6 @@ import { eq } from "drizzle-orm";
 import { db, users } from "@/src/db";
 import { requireAdmin } from "@/src/lib/auth";
 import { fail, handleApiError, ok } from "@/src/lib/response";
-import { updateCustomerAccount } from "@/src/services/wallet.service";
 
 export async function PATCH(
   req: NextRequest,
@@ -14,16 +13,20 @@ export async function PATCH(
 
   try {
     const { id } = await context.params;
-    const { role, balance } = await req.json();
+    const { role } = await req.json();
 
-    await updateCustomerAccount({
-      customerId: id,
-      role,
-      balance,
-      adminUsername: auth.user.username,
-    });
+    if (role !== "user" && role !== "admin") {
+      return fail("Role tidak valid", 400);
+    }
 
-    return ok(null, "Data customer diperbarui");
+    const [updated] = await db
+      .update(users)
+      .set({ role, updatedAt: new Date() })
+      .where(eq(users.id, id))
+      .returning({ id: users.id, role: users.role });
+
+    if (!updated) return fail("Customer tidak ditemukan", 404);
+    return ok(updated, "Role customer diperbarui");
   } catch (err) {
     return handleApiError(err);
   }

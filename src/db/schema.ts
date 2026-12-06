@@ -26,11 +26,17 @@ export const orderStatusEnum = pgEnum("order_status", [
   "cancelled",
 ]);
 
-export const walletTxTypeEnum = pgEnum("wallet_tx_type", [
-  "topup",
-  "payment",
-  "refund",
-  "adjustment",
+export const paymentMethodEnum = pgEnum("payment_method", [
+  "cod",
+  "transfer",
+  "qris",
+]);
+
+export const paymentStatusEnum = pgEnum("payment_status", [
+  "unpaid",
+  "waiting_verification",
+  "paid",
+  "rejected",
 ]);
 
 export const voucherDiscountTypeEnum = pgEnum("voucher_discount_type", [
@@ -48,16 +54,6 @@ export const users = pgTable("users", {
   password: text("password").notNull(),
   emailValidated: boolean("email_validated").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
-
-export const wallets = pgTable("wallets", {
-  id: serial("id").primaryKey(),
-  userId: uuid("user_id")
-    .notNull()
-    .unique()
-    .references(() => users.id, { onDelete: "cascade" }),
-  balance: integer("balance").notNull().default(0),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
@@ -236,6 +232,13 @@ export const orders = pgTable(
     voucherCode: varchar("voucher_code", { length: 50 }),
     discountAmount: integer("discount_amount").notNull().default(0),
     status: orderStatusEnum("status").notNull().default("pending"),
+    paymentMethod: paymentMethodEnum("payment_method").notNull().default("cod"),
+    paymentStatus: paymentStatusEnum("payment_status")
+      .notNull()
+      .default("unpaid"),
+    paymentProofUrl: text("payment_proof_url"),
+    paymentVerifiedAt: timestamp("payment_verified_at"),
+    paymentNote: text("payment_note"),
     subtotal: integer("subtotal").notNull(),
     shippingFee: integer("shipping_fee").notNull().default(15000),
     totalAmount: integer("total_amount").notNull(),
@@ -248,6 +251,7 @@ export const orders = pgTable(
   (table) => [
     index("orders_user_created_idx").on(table.userId, table.createdAt),
     index("orders_status_idx").on(table.status),
+    index("orders_payment_status_idx").on(table.paymentStatus),
   ]
 );
 
@@ -276,33 +280,6 @@ export const orderItems = pgTable(
     index("order_items_order_id_idx").on(table.orderId),
     index("order_items_product_id_idx").on(table.productId),
     index("order_items_variant_id_idx").on(table.variantId),
-  ]
-);
-
-export const walletTransactions = pgTable(
-  "wallet_transactions",
-  {
-    id: serial("id").primaryKey(),
-    walletId: integer("wallet_id")
-      .notNull()
-      .references(() => wallets.id, { onDelete: "restrict" }),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "restrict" }),
-    orderId: integer("order_id").references(() => orders.id, {
-      onDelete: "set null",
-    }),
-    type: walletTxTypeEnum("type").notNull(),
-    amount: integer("amount").notNull(),
-    balanceBefore: integer("balance_before").notNull(),
-    balanceAfter: integer("balance_after").notNull(),
-    description: text("description"),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-  },
-  (table) => [
-    index("wallet_tx_user_created_idx").on(table.userId, table.createdAt),
-    index("wallet_tx_wallet_id_idx").on(table.walletId),
-    index("wallet_tx_order_id_idx").on(table.orderId),
   ]
 );
 

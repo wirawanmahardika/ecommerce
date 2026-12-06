@@ -1,7 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Clock, Download, Eye, Search, Trash2, Truck, X } from "lucide-react";
+import {
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  Download,
+  ExternalLink,
+  Eye,
+  Search,
+  ShieldCheck,
+  Trash2,
+  Truck,
+  X,
+  XCircle,
+} from "lucide-react";
 import ConfirmModal from "@/src/components/admin/ConfirmModal";
 import PaginationBar, {
   PaginationMeta,
@@ -33,6 +46,10 @@ interface OrderStatusHistoryItem {
 interface OrderRow {
   id: number;
   status: string;
+  paymentMethod: "cod" | "transfer" | "qris";
+  paymentStatus: "unpaid" | "waiting_verification" | "paid" | "rejected";
+  paymentProofUrl?: string | null;
+  paymentNote?: string | null;
   voucherCode?: string | null;
   discountAmount?: number;
   subtotal: number;
@@ -76,6 +93,8 @@ export default function AdminOrdersPage() {
   const [loading, setLoading] = useState(true);
 
   const [detailOrder, setDetailOrder] = useState<OrderRow | null>(null);
+  const [paymentNoteInput, setPaymentNoteInput] = useState("");
+  const [validatingPayment, setValidatingPayment] = useState(false);
   const [pendingShip, setPendingShip] = useState<OrderRow | null>(null);
   const [shipCourier, setShipCourier] = useState("JNE");
   const [shipTrackingNumber, setShipTrackingNumber] = useState("");
@@ -136,7 +155,7 @@ export default function AdminOrdersPage() {
       }
       toast(
         status === "cancelled"
-          ? `Pesanan #${orderId} dibatalkan, stok & saldo wallet dikembalikan`
+          ? `Pesanan #${orderId} dibatalkan dan stok produk dikembalikan`
           : status === "shipped"
             ? `Pesanan #${orderId} dikirim${extra?.trackingNumber ? ` (Resi: ${extra.trackingNumber})` : ""}`
             : `Status pesanan #${orderId} diubah ke ${status}`,
@@ -183,6 +202,90 @@ export default function AdminOrdersPage() {
       setSubmitting(false);
       setPendingDelete(null);
     }
+  };
+
+  const handleValidatePayment = async (
+    orderId: number,
+    action: "approve" | "reject"
+  ) => {
+    setValidatingPayment(true);
+    try {
+      const res = await fetch(`/api/orders/${orderId}/payment`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          note: paymentNoteInput.trim() || null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast(json.message ?? "Gagal memvalidasi pembayaran", "error");
+        return;
+      }
+      toast(
+        action === "approve"
+          ? `Pembayaran pesanan #${orderId} divalidasi (Lunas). Pesanan kini dapat diproses.`
+          : `Bukti pembayaran pesanan #${orderId} ditolak`,
+        action === "approve" ? "success" : "info"
+      );
+      setPaymentNoteInput("");
+      setDetailOrder((prev) =>
+        prev && prev.id === orderId
+          ? {
+              ...prev,
+              paymentStatus: action === "approve" ? "paid" : "rejected",
+              paymentNote: json.data?.paymentNote ?? null,
+            }
+          : prev
+      );
+      loadOrders();
+    } finally {
+      setValidatingPayment(false);
+    }
+  };
+
+  const renderPaymentBadge = (order: OrderRow) => {
+    const methodLabel: Record<OrderRow["paymentMethod"], string> = {
+      cod: "COD",
+      transfer: "Transfer",
+      qris: "QRIS",
+    };
+    const statusMap: Record<
+      OrderRow["paymentStatus"],
+      { label: string; cls: string }
+    > = {
+      unpaid: {
+        label: order.paymentMethod === "cod" ? "COD" : "Belum Bayar",
+        cls: order.paymentMethod === "cod" ? "badge-ghost" : "badge-warning",
+      },
+      waiting_verification: {
+        label: "Perlu Validasi",
+        cls: "badge-info",
+      },
+      paid: {
+        label: "Lunas",
+        cls: "badge-success",
+      },
+      rejected: {
+        label: "Ditolak",
+        cls: "badge-error",
+      },
+    };
+    const info = statusMap[order.paymentStatus] ?? {
+      label: order.paymentStatus,
+      cls: "badge-ghost",
+    };
+    return (
+      <div className="flex flex-col gap-1">
+        <span className="text-xs font-semibold uppercase tracking-wide text-base-content/70">
+          {methodLabel[order.paymentMethod] ?? order.paymentMethod}
+        </span>
+        <span className={`badge badge-soft badge-xs font-semibold ${info.cls}`}>
+          {info.label}
+        </span>
+      </div>
+    );
   };
 
   const exportCsv = () => {
@@ -276,6 +379,7 @@ export default function AdminOrdersPage() {
               <tr>
                 <th>Order</th>
                 <th>Customer</th>
+                <th>Pembayaran</th>
                 <th>Tanggal</th>
                 <th>Total</th>
                 <th>Status</th>
@@ -286,6 +390,11 @@ export default function AdminOrdersPage() {
             <tbody>
               {filteredOrders.map((order) => {
                 const nextOptions = ALLOWED_TRANSITIONS[order.status] ?? [];
+                const needsPaymentValidation =
+                  order.status === "pending" &&
+                  (order.paymentMethod === "transfer" ||
+                    order.paymentMethod === "qris") &&
+                  order.paymentStatus !== "paid";
                 return (
                   <tr key={order.id} className="hover:bg-base-200/50">
                     <td className="font-mono text-xs font-bold">#{order.id}</td>
@@ -295,6 +404,7 @@ export default function AdminOrdersPage() {
                         @{order.user?.username ?? "-"}
                       </p>
                     </td>
+                    <td>{renderPaymentBadge(order)}</td>
                     <td className="text-xs text-base-content/60">
                       {formatDate(order.createdAt)}
                     </td>
@@ -319,11 +429,22 @@ export default function AdminOrdersPage() {
                           <option value="" disabled>
                             Pilih aksi...
                           </option>
-                          {nextOptions.map((s) => (
-                            <option key={s} value={s}>
-                              &rarr; {s}
-                            </option>
-                          ))}
+                          {nextOptions.map((s) => {
+                            const blockedByPayment =
+                              s === "processing" && needsPaymentValidation;
+                            return (
+                              <option
+                                key={s}
+                                value={s}
+                                disabled={blockedByPayment}
+                              >
+                                &rarr; {s}
+                                {blockedByPayment
+                                  ? " (Validasi bayar dulu)"
+                                  : ""}
+                              </option>
+                            );
+                          })}
                         </select>
                       ) : (
                         <span className="text-xs text-base-content/40">Final</span>
@@ -331,9 +452,26 @@ export default function AdminOrdersPage() {
                     </td>
                     <td className="text-right">
                       <div className="inline-flex items-center gap-1.5">
+                        {order.status === "pending" &&
+                          order.paymentStatus === "waiting_verification" && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPaymentNoteInput("");
+                                setDetailOrder(order);
+                              }}
+                              className="btn btn-info btn-xs gap-1"
+                            >
+                              <ShieldCheck className="h-3.5 w-3.5" />
+                              Validasi
+                            </button>
+                          )}
                         <button
                           type="button"
-                          onClick={() => setDetailOrder(order)}
+                          onClick={() => {
+                            setPaymentNoteInput("");
+                            setDetailOrder(order);
+                          }}
                           className="btn btn-outline btn-xs gap-1 border-base-300"
                         >
                           <Eye className="h-3.5 w-3.5" />
@@ -356,7 +494,7 @@ export default function AdminOrdersPage() {
               {!loading && filteredOrders.length === 0 && (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={8}
                     className="py-10 text-center text-base-content/50"
                   >
                     Tidak ada pesanan ditemukan.
@@ -365,7 +503,7 @@ export default function AdminOrdersPage() {
               )}
               {loading && (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center">
+                  <td colSpan={8} className="py-10 text-center">
                     <span className="loading loading-spinner loading-md text-primary" />
                   </td>
                 </tr>
@@ -425,6 +563,105 @@ export default function AdminOrdersPage() {
                 <p className="text-xs text-base-content/60">
                   Dibuat pada {formatDate(detailOrder.createdAt)}
                 </p>
+              </div>
+
+              {/* Payment & Proof Validation Panel */}
+              <div className="rounded-box border border-base-300 bg-base-100 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-base-content/70">
+                    <CreditCard className="h-3.5 w-3.5 text-primary" />
+                    Informasi Pembayaran
+                  </div>
+                  {renderPaymentBadge(detailOrder)}
+                </div>
+
+                {detailOrder.paymentMethod !== "cod" && (
+                  <div className="space-y-2.5 text-xs">
+                    {detailOrder.paymentProofUrl ? (
+                      <div className="flex items-center gap-3 rounded-box bg-base-200/70 p-2.5">
+                        <a
+                          href={detailOrder.paymentProofUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="shrink-0"
+                        >
+                          <img
+                            src={detailOrder.paymentProofUrl}
+                            alt="Bukti pembayaran"
+                            className="h-16 w-16 rounded-box border border-base-300 object-cover"
+                          />
+                        </a>
+                        <div className="flex-1 space-y-1">
+                          <p className="font-semibold">
+                            Bukti Pembayaran Diunggah
+                          </p>
+                          <a
+                            href={detailOrder.paymentProofUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="link link-primary inline-flex items-center gap-1"
+                          >
+                            Buka gambar ukuran penuh
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-warning font-medium">
+                        Pembeli belum mengunggah bukti pembayaran.
+                      </p>
+                    )}
+
+                    {detailOrder.paymentNote && (
+                      <p className="text-base-content/70">
+                        <span className="font-semibold">Catatan:</span>{" "}
+                        {detailOrder.paymentNote}
+                      </p>
+                    )}
+
+                    {detailOrder.status === "pending" &&
+                      detailOrder.paymentStatus !== "paid" && (
+                        <div className="space-y-2 border-t border-base-200 pt-2.5">
+                          <input
+                            type="text"
+                            value={paymentNoteInput}
+                            onChange={(e) =>
+                              setPaymentNoteInput(e.target.value)
+                            }
+                            placeholder="Catatan validasi / alasan penolakan (opsional)..."
+                            className="input input-bordered input-xs w-full"
+                          />
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              disabled={
+                                validatingPayment ||
+                                !detailOrder.paymentProofUrl
+                              }
+                              onClick={() =>
+                                handleValidatePayment(detailOrder.id, "approve")
+                              }
+                              className="btn btn-success btn-xs flex-1 gap-1"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              Validasi Lunas
+                            </button>
+                            <button
+                              type="button"
+                              disabled={validatingPayment}
+                              onClick={() =>
+                                handleValidatePayment(detailOrder.id, "reject")
+                              }
+                              className="btn btn-error btn-outline btn-xs flex-1 gap-1"
+                            >
+                              <XCircle className="h-3.5 w-3.5" />
+                              Tolak Bukti
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                  </div>
+                )}
               </div>
 
               <div className="divide-y divide-base-200 rounded-box border border-base-300">
@@ -620,8 +857,8 @@ export default function AdminOrdersPage() {
       <ConfirmModal
         open={Boolean(pendingCancel)}
         title={`Batalkan Pesanan #${pendingCancel?.id}?`}
-        description="Pembatalan akan mengembalikan stok produk dan me-refund saldo wallet customer secara otomatis."
-        confirmLabel="Ya, Batalkan & Refund"
+        description="Pembatalan akan mengembalikan stok produk dan kuota voucher secara otomatis."
+        confirmLabel="Ya, Batalkan Pesanan"
         confirmTone="warning"
         loading={submitting}
         onConfirm={() =>
@@ -629,88 +866,6 @@ export default function AdminOrdersPage() {
         }
         onCancel={() => setPendingCancel(null)}
       />
-
-      {pendingShip && (
-        <div className="modal modal-open">
-          <div className="modal-box max-w-md">
-            <div className="flex items-center justify-between border-b border-base-200 pb-3">
-              <div className="flex items-center gap-2">
-                <Truck className="h-5 w-5 text-primary" />
-                <h3 className="text-lg font-bold">
-                  Kirim Pesanan #{pendingShip.id}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPendingShip(null)}
-                className="btn btn-ghost btn-square btn-sm"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                executeStatusUpdate(pendingShip.id, "shipped", {
-                  courier: shipCourier,
-                  trackingNumber: shipTrackingNumber,
-                });
-              }}
-              className="mt-4 space-y-4"
-            >
-              <fieldset className="fieldset">
-                <legend className="fieldset-legend text-xs">Kurir Pengiriman</legend>
-                <select
-                  value={shipCourier}
-                  onChange={(e) => setShipCourier(e.target.value)}
-                  className="select select-bordered select-sm w-full"
-                >
-                  <option value="JNE">JNE</option>
-                  <option value="J&T Express">J&T Express</option>
-                  <option value="SiCepat">SiCepat</option>
-                  <option value="AnterAja">AnterAja</option>
-                  <option value="Pos Indonesia">Pos Indonesia</option>
-                  <option value="GoSend">GoSend</option>
-                </select>
-              </fieldset>
-
-              <fieldset className="fieldset">
-                <legend className="fieldset-legend text-xs">Nomor Resi</legend>
-                <input
-                  type="text"
-                  required
-                  value={shipTrackingNumber}
-                  onChange={(e) => setShipTrackingNumber(e.target.value)}
-                  placeholder="Contoh: JNE123456789ID"
-                  className="input input-bordered input-sm w-full font-mono"
-                />
-              </fieldset>
-
-              <div className="modal-action">
-                <button
-                  type="button"
-                  onClick={() => setPendingShip(null)}
-                  className="btn btn-ghost btn-sm"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting || !shipTrackingNumber.trim()}
-                  className="btn btn-primary btn-sm"
-                >
-                  {submitting ? "Menyimpan..." : "Konfirmasi Pengiriman"}
-                </button>
-              </div>
-            </form>
-          </div>
-          <div
-            className="modal-backdrop bg-black/40"
-            onClick={() => setPendingShip(null)}
-          />
-        </div>
-      )}
 
       <ConfirmModal
         open={Boolean(pendingDelete)}

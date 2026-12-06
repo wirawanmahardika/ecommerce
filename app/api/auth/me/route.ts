@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
-import { db, users, wallets } from "@/src/db";
+import { db, users } from "@/src/db";
 import { getSessionUser, requireAuth, setSessionCookie } from "@/src/lib/auth";
 import { fail, handleApiError, ok } from "@/src/lib/response";
 import { updateProfileSchema } from "@/src/lib/validators";
@@ -20,10 +20,8 @@ export async function GET() {
         username: users.username,
         role: users.role,
         avatarUrl: users.avatarUrl,
-        balance: wallets.balance,
       })
       .from(users)
-      .leftJoin(wallets, eq(users.id, wallets.userId))
       .where(eq(users.id, session.id))
       .limit(1);
 

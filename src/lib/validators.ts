@@ -54,11 +54,23 @@ export const productVariantSchema = z.object({
   imageUrl: z.string().nullable().optional(),
 });
 
-export const productSchema = z.object({
+const productBaseSchema = z.object({
   name: z.string().min(1, "Nama produk wajib diisi").max(255),
   description: z.string().nullable().optional(),
-  brandId: z.coerce.number().int().positive("Brand wajib dipilih"),
-  categoryId: z.coerce.number().int().positive("Kategori wajib dipilih"),
+  brandId: z.coerce.number().int().positive().optional(),
+  brandName: z
+    .string()
+    .trim()
+    .min(1, "Nama brand wajib diisi")
+    .max(120, "Nama brand maksimal 120 karakter")
+    .optional(),
+  categoryId: z.coerce.number().int().positive().optional(),
+  categoryName: z
+    .string()
+    .trim()
+    .min(1, "Nama kategori wajib diisi")
+    .max(120, "Nama kategori maksimal 120 karakter")
+    .optional(),
   price: z.coerce.number().int().min(0, "Harga tidak boleh negatif"),
   stock: z.coerce.number().int().min(0, "Stok tidak boleh negatif"),
   imageUrl: z.string().nullable().optional(),
@@ -66,6 +78,28 @@ export const productSchema = z.object({
   images: z.array(productImageSchema).optional(),
   variants: z.array(productVariantSchema).optional(),
 });
+
+export const productSchema = productBaseSchema
+  .refine(
+    (data) =>
+      data.brandId != null ||
+      (data.brandName != null && data.brandName.length > 0),
+    {
+      message: "Brand wajib diisi",
+      path: ["brandName"],
+    }
+  )
+  .refine(
+    (data) =>
+      data.categoryId != null ||
+      (data.categoryName != null && data.categoryName.length > 0),
+    {
+      message: "Kategori wajib diisi",
+      path: ["categoryName"],
+    }
+  );
+
+export const updateProductSchema = productBaseSchema.partial();
 
 export const addToCartSchema = z.object({
   productId: z.coerce.number().int().positive("Produk tidak valid"),
@@ -123,11 +157,22 @@ export const validateVoucherSchema = z.object({
   subtotal: z.coerce.number().int().min(0),
 });
 
+export const paymentMethodSchema = z.enum(["cod", "transfer", "qris"]);
+
+export const paymentStatusSchema = z.enum([
+  "unpaid",
+  "waiting_verification",
+  "paid",
+  "rejected",
+]);
+
 export const checkoutSchema = z
   .object({
     shippingAddress: z.string().trim().optional(),
     addressId: z.coerce.number().int().positive().nullable().optional(),
     voucherCode: z.string().trim().max(50).nullable().optional(),
+    paymentMethod: paymentMethodSchema.default("cod"),
+    paymentProofUrl: z.string().trim().min(1).nullable().optional(),
     items: z
       .array(
         z.object({
@@ -179,10 +224,14 @@ export const createReviewSchema = z.object({
     .optional(),
 });
 
-export const walletTopupSchema = z.object({
-  amount: z.coerce
-    .number()
-    .int("Nominal top up harus berupa bilangan bulat")
-    .min(10000, "Minimal top up Rp 10.000")
-    .max(100_000_000, "Maksimal top up Rp 100.000.000"),
+export const uploadPaymentProofSchema = z.object({
+  paymentProofUrl: z
+    .string()
+    .trim()
+    .min(1, "Bukti pembayaran wajib diunggah"),
+});
+
+export const validatePaymentSchema = z.object({
+  action: z.enum(["approve", "reject"]),
+  note: z.string().trim().max(300).nullable().optional(),
 });

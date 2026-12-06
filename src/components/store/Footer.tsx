@@ -14,8 +14,9 @@ export default function Footer() {
             <span className="text-lg font-bold">TokoSedia</span>
           </div>
           <p className="text-sm leading-relaxed text-neutral-content/70">
-            Destinasi fashion modern dengan koleksi pilihan dari brand ternama,
-            pembayaran wallet instan, dan pengiriman cepat ke seluruh Indonesia.
+            Destinasi fashion modern dengan koleksi pilihan, pembayaran COD,
+            Transfer Bank, &amp; QRIS, serta pengiriman cepat ke seluruh
+            Indonesia.
           </p>
         </aside>
 

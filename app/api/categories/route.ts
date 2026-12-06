@@ -1,12 +1,14 @@
 import { NextRequest } from "next/server";
-import { asc, eq } from "drizzle-orm";
-import { db, categories } from "@/src/db";
+import { asc, desc, eq, isNotNull } from "drizzle-orm";
+import { db, categories, products } from "@/src/db";
 import { requireAdmin } from "@/src/lib/auth";
 import { fail, handleApiError, ok } from "@/src/lib/response";
 import { categorySchema } from "@/src/lib/validators";
 import { slugify } from "@/src/lib/utils";
 
-type CategoryRow = typeof categories.$inferSelect;
+type CategoryRow = typeof categories.$inferSelect & {
+  previewImageUrl?: string | null;
+};
 interface CategoryTreeNode extends CategoryRow {
   children: CategoryTreeNode[];
 }
@@ -31,10 +33,29 @@ function buildCategoryTree(rows: CategoryRow[]): CategoryTreeNode[] {
 export async function GET(req: NextRequest) {
   try {
     const asTree = req.nextUrl.searchParams.get("tree") === "true";
-    const data = await db
-      .select()
-      .from(categories)
-      .orderBy(asc(categories.name));
+    const [rows, productImagesByCategory] = await Promise.all([
+      db.select().from(categories).orderBy(asc(categories.name)),
+      db
+        .select({
+          categoryId: products.categoryId,
+          imageUrl: products.imageUrl,
+        })
+        .from(products)
+        .where(isNotNull(products.imageUrl))
+        .orderBy(desc(products.isFeatured), desc(products.createdAt)),
+    ]);
+
+    const previewMap = new Map<number, string>();
+    for (const p of productImagesByCategory) {
+      if (p.imageUrl && !previewMap.has(p.categoryId)) {
+        previewMap.set(p.categoryId, p.imageUrl);
+      }
+    }
+
+    const data: CategoryRow[] = rows.map((row) => ({
+      ...row,
+      previewImageUrl: row.imageUrl ?? previewMap.get(row.id) ?? null,
+    }));
 
     return ok(asTree ? buildCategoryTree(data) : data);
   } catch (err) {

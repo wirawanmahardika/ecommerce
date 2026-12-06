@@ -57,8 +57,10 @@ export interface ProductVariantInput {
 export interface CreateProductInput {
   name: string;
   description?: string | null;
-  brandId: number;
-  categoryId: number;
+  brandId?: number;
+  brandName?: string;
+  categoryId?: number;
+  categoryName?: string;
   price: number;
   stock: number;
   imageUrl?: string | null;
@@ -68,6 +70,110 @@ export interface CreateProductInput {
 }
 
 export type UpdateProductInput = Partial<CreateProductInput>;
+
+type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function resolveOrCreateBrandId(
+  tx: DbTransaction,
+  input: { brandId?: number; brandName?: string }
+): Promise<number> {
+  const trimmedName = input.brandName?.trim();
+  if (trimmedName) {
+    const slug = slugify(trimmedName);
+    if (!slug) {
+      throw new AppError("Nama brand tidak valid", 400);
+    }
+
+    const [existing] = await tx
+      .select({ id: brands.id })
+      .from(brands)
+      .where(eq(brands.slug, slug))
+      .limit(1);
+
+    if (existing) {
+      return existing.id;
+    }
+
+    const [inserted] = await tx
+      .insert(brands)
+      .values({ name: trimmedName, slug })
+      .onConflictDoNothing()
+      .returning({ id: brands.id });
+
+    if (inserted) {
+      return inserted.id;
+    }
+
+    const [concurrent] = await tx
+      .select({ id: brands.id })
+      .from(brands)
+      .where(eq(brands.slug, slug))
+      .limit(1);
+
+    if (concurrent) {
+      return concurrent.id;
+    }
+
+    throw new AppError("Gagal memproses brand", 500);
+  }
+
+  if (input.brandId != null) {
+    return input.brandId;
+  }
+
+  throw new AppError("Brand wajib diisi", 400);
+}
+
+async function resolveOrCreateCategoryId(
+  tx: DbTransaction,
+  input: { categoryId?: number; categoryName?: string }
+): Promise<number> {
+  const trimmedName = input.categoryName?.trim();
+  if (trimmedName) {
+    const slug = slugify(trimmedName);
+    if (!slug) {
+      throw new AppError("Nama kategori tidak valid", 400);
+    }
+
+    const [existing] = await tx
+      .select({ id: categories.id })
+      .from(categories)
+      .where(eq(categories.slug, slug))
+      .limit(1);
+
+    if (existing) {
+      return existing.id;
+    }
+
+    const [inserted] = await tx
+      .insert(categories)
+      .values({ name: trimmedName, slug })
+      .onConflictDoNothing()
+      .returning({ id: categories.id });
+
+    if (inserted) {
+      return inserted.id;
+    }
+
+    const [concurrent] = await tx
+      .select({ id: categories.id })
+      .from(categories)
+      .where(eq(categories.slug, slug))
+      .limit(1);
+
+    if (concurrent) {
+      return concurrent.id;
+    }
+
+    throw new AppError("Gagal memproses kategori", 500);
+  }
+
+  if (input.categoryId != null) {
+    return input.categoryId;
+  }
+
+  throw new AppError("Kategori wajib diisi", 400);
+}
 
 export async function listProducts(
   filters: ProductListFilters,
@@ -231,14 +337,23 @@ export async function createProduct(input: CreateProductInput) {
     null;
 
   return db.transaction(async (tx) => {
+    const resolvedBrandId = await resolveOrCreateBrandId(tx, {
+      brandId: input.brandId,
+      brandName: input.brandName,
+    });
+    const resolvedCategoryId = await resolveOrCreateCategoryId(tx, {
+      categoryId: input.categoryId,
+      categoryName: input.categoryName,
+    });
+
     const [created] = await tx
       .insert(products)
       .values({
         name: input.name,
         slug: uniqueSlug,
         description: input.description ?? null,
-        brandId: input.brandId,
-        categoryId: input.categoryId,
+        brandId: resolvedBrandId,
+        categoryId: resolvedCategoryId,
         price: input.price,
         stock: input.stock,
         imageUrl: primaryImage,
@@ -280,7 +395,7 @@ export async function updateProduct(
   productId: number,
   input: UpdateProductInput
 ) {
-  const { images, variants, ...productFields } = input;
+  const { images, variants, brandName, categoryName, ...productFields } = input;
 
   const { updated, oldUrls, newUrls } = await db.transaction(async (tx) => {
     const [existingProduct] = await tx
@@ -291,6 +406,25 @@ export async function updateProduct(
 
     if (!existingProduct) {
       throw new AppError("Produk tidak ditemukan", 404);
+    }
+
+    const updateSet: typeof productFields & { updatedAt: Date } = {
+      ...productFields,
+      updatedAt: new Date(),
+    };
+
+    if (brandName !== undefined || productFields.brandId !== undefined) {
+      updateSet.brandId = await resolveOrCreateBrandId(tx, {
+        brandId: productFields.brandId,
+        brandName,
+      });
+    }
+
+    if (categoryName !== undefined || productFields.categoryId !== undefined) {
+      updateSet.categoryId = await resolveOrCreateCategoryId(tx, {
+        categoryId: productFields.categoryId,
+        categoryName,
+      });
     }
 
     const existingImages = await tx
@@ -305,10 +439,7 @@ export async function updateProduct(
 
     const [saved] = await tx
       .update(products)
-      .set({
-        ...productFields,
-        updatedAt: new Date(),
-      })
+      .set(updateSet)
       .where(eq(products.id, productId))
       .returning();
 

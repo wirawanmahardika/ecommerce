@@ -16,7 +16,10 @@ const ALLOWED_FOLDERS = new Set([
   "categories",
   "brands",
   "avatars",
+  "payments",
 ]);
+
+const USER_UPLOAD_FOLDERS = new Set(["avatars", "payments"]);
 
 export async function POST(req: NextRequest) {
   const auth = await requireAuth();
@@ -27,7 +30,12 @@ export async function POST(req: NextRequest) {
     const file = formData.get("file") as File | null;
     const folderRaw = String(formData.get("folder") ?? "products");
     const folder = ALLOWED_FOLDERS.has(folderRaw)
-      ? (folderRaw as "products" | "categories" | "brands" | "avatars")
+      ? (folderRaw as
+          | "products"
+          | "categories"
+          | "brands"
+          | "avatars"
+          | "payments")
       : "products";
 
     if (!file || file.size === 0) {
@@ -40,7 +48,7 @@ export async function POST(req: NextRequest) {
       return fail("Ukuran file maksimal 5MB", 400);
     }
 
-    if (folder !== "avatars" && auth.user.role !== "admin") {
+    if (!USER_UPLOAD_FOLDERS.has(folder) && auth.user.role !== "admin") {
       return fail("Hanya admin yang dapat mengunggah aset katalog", 403);
     }
 
