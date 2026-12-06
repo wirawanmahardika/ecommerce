@@ -110,13 +110,24 @@ export default function AdminOrdersPage() {
     });
     if (statusFilter) params.set("status", statusFilter);
 
-    fetch(`/api/orders?${params.toString()}`)
-      .then((r) => (r.ok ? r.json() : null))
+    fetch(`/api/orders?${params.toString()}`, { cache: "no-store" })
+      .then(async (r) => {
+        const j = await r.json().catch(() => null);
+        if (!r.ok) {
+          throw new Error(j?.message ?? "Gagal memuat data pesanan");
+        }
+        return j;
+      })
       .then((j) => {
-        if (j?.data) setOrders(j.data);
+        setOrders(j?.data ?? []);
         if (j?.meta) setMeta(j.meta);
       })
-      .catch(() => toast("Gagal memuat data pesanan", "error"))
+      .catch((err: unknown) =>
+        toast(
+          err instanceof Error ? err.message : "Gagal memuat data pesanan",
+          "error"
+        )
+      )
       .finally(() => setLoading(false));
   }, [page, statusFilter, toast]);
 

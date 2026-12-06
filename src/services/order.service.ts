@@ -75,7 +75,7 @@ export async function listOrders(
       .from(orders)
       .where(countConditions.length > 0 ? and(...countConditions) : undefined),
     db.query.orders.findMany({
-      where: Object.keys(queryWhere).length > 0 ? queryWhere : undefined,
+      ...(Object.keys(queryWhere).length > 0 ? { where: queryWhere } : {}),
       orderBy: { createdAt: "desc" },
       limit: pagination.limit,
       offset: pagination.offset,
