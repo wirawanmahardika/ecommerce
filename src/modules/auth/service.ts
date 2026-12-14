@@ -1,4 +1,4 @@
-import { and, count, desc, eq, ilike, inArray, or, SQL } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, ne, or, SQL } from "drizzle-orm";
 import { db } from "@/src/shared/db";
 import {
   AppError,
@@ -156,29 +156,87 @@ export async function listCustomers(
   };
 }
 
-export async function updateCustomerRole(userId: string, role: UserRole) {
-  const [updated] = await db
-    .update(users)
-    .set({ role, updatedAt: new Date() })
-    .where(eq(users.id, userId))
-    .returning({ id: users.id, role: users.role });
-
-  if (!updated) {
-    throw new AppError("Customer tidak ditemukan", 404);
+export async function updateCustomerRole(
+  userId: string,
+  role: UserRole,
+  actorId?: string
+) {
+  if (actorId && userId === actorId && role !== "admin") {
+    throw new AppError("Tidak dapat menurunkan role akun Anda sendiri", 400);
   }
-  return updated;
+
+  return db.transaction(async (tx) => {
+    const [target] = await tx
+      .select({ id: users.id, role: users.role })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    if (!target) {
+      throw new AppError("Customer tidak ditemukan", 404);
+    }
+
+    if (target.role === "admin" && role !== "admin") {
+      const [otherAdmins] = await tx
+        .select({ total: count() })
+        .from(users)
+        .where(and(eq(users.role, "admin"), ne(users.id, userId)));
+
+      if (Number(otherAdmins?.total ?? 0) === 0) {
+        throw new AppError(
+          "Tidak dapat menurunkan satu-satunya admin yang tersisa",
+          400
+        );
+      }
+    }
+
+    const [updated] = await tx
+      .update(users)
+      .set({ role, updatedAt: new Date() })
+      .where(eq(users.id, userId))
+      .returning({ id: users.id, role: users.role });
+
+    return updated;
+  });
 }
 
-export async function deleteCustomer(userId: string) {
-  const [deleted] = await db
-    .delete(users)
-    .where(eq(users.id, userId))
-    .returning({ id: users.id });
-
-  if (!deleted) {
-    throw new AppError("Customer tidak ditemukan", 404);
+export async function deleteCustomer(userId: string, actorId?: string) {
+  if (actorId && userId === actorId) {
+    throw new AppError("Tidak dapat menghapus akun Anda sendiri", 400);
   }
-  return deleted;
+
+  return db.transaction(async (tx) => {
+    const [target] = await tx
+      .select({ id: users.id, role: users.role })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    if (!target) {
+      throw new AppError("Customer tidak ditemukan", 404);
+    }
+
+    if (target.role === "admin") {
+      const [otherAdmins] = await tx
+        .select({ total: count() })
+        .from(users)
+        .where(and(eq(users.role, "admin"), ne(users.id, userId)));
+
+      if (Number(otherAdmins?.total ?? 0) === 0) {
+        throw new AppError(
+          "Tidak dapat menghapus satu-satunya admin yang tersisa",
+          400
+        );
+      }
+    }
+
+    const [deleted] = await tx
+      .delete(users)
+      .where(eq(users.id, userId))
+      .returning({ id: users.id });
+
+    return deleted;
+  });
 }
 
 export async function countUsers(): Promise<number> {

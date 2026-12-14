@@ -1,4 +1,4 @@
-import { and, count, eq, gte, ne, sql, sum } from "drizzle-orm";
+import { and, count, eq, gte, inArray, ne, sql, sum } from "drizzle-orm";
 import {
   formatSavedAddress,
   getUserAddressForCheckout,
@@ -565,6 +565,31 @@ export async function deleteOrder(orderId: number) {
     throw new AppError("Pesanan tidak ditemukan", 404);
   }
   return deleted;
+}
+
+export async function canUserAccessPaymentProof(
+  userId: string,
+  objectKey: string
+): Promise<boolean> {
+  const cleanKey = objectKey.replace(/^\/+/, "");
+  const apiPath = `/api/files/${cleanKey}`;
+  const publicBase = process.env.S3_PUBLIC_URL?.trim().replace(/\/+$/, "");
+  const possibleUrls = publicBase
+    ? [apiPath, `${publicBase}/${cleanKey}`]
+    : [apiPath];
+
+  const [match] = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(
+      and(
+        eq(orders.userId, userId),
+        inArray(orders.paymentProofUrl, possibleUrls)
+      )
+    )
+    .limit(1);
+
+  return Boolean(match);
 }
 
 // --- Cross-module domain contracts ---

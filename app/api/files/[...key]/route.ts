@@ -1,9 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAuth } from "@/src/modules/auth";
+import { canUserAccessPaymentProof } from "@/src/modules/orders";
+import { fail } from "@/src/shared/lib/response";
 import {
   getPresignedFileUrl,
   getPublicFileUrl,
   getS3Client,
 } from "@/src/shared/lib/s3";
+
+const ALLOWED_FOLDERS = new Set([
+  "products",
+  "categories",
+  "brands",
+  "avatars",
+  "payments",
+]);
 
 export async function GET(
   req: NextRequest,
@@ -11,10 +22,38 @@ export async function GET(
 ) {
   try {
     const { key } = await context.params;
-    const objectKey = key.join("/");
+    if (
+      key.length < 2 ||
+      key.some((seg) => !seg || seg === "." || seg === ".." || seg.includes("\\"))
+    ) {
+      return new NextResponse("Invalid file key", { status: 400 });
+    }
 
-    // Offload media delivery directly to CDN/public bucket if configured
-    if (process.env.S3_PUBLIC_URL?.trim()) {
+    const folder = key[0];
+    if (!ALLOWED_FOLDERS.has(folder)) {
+      return new NextResponse("File not found", { status: 404 });
+    }
+
+    const objectKey = key.join("/");
+    const isPrivatePayment = folder === "payments";
+
+    if (isPrivatePayment) {
+      const auth = await requireAuth();
+      if (auth.error) return auth.error;
+
+      if (auth.user.role !== "admin") {
+        const allowed = await canUserAccessPaymentProof(
+          auth.user.id,
+          objectKey
+        );
+        if (!allowed) {
+          return fail("Tidak memiliki izin mengakses file ini", 403);
+        }
+      }
+    }
+
+    // Offload public media delivery directly to CDN/public bucket if configured
+    if (!isPrivatePayment && process.env.S3_PUBLIC_URL?.trim()) {
       return NextResponse.redirect(getPublicFileUrl(objectKey), {
         status: 302,
         headers: {
@@ -29,11 +68,16 @@ export async function GET(
       process.env.S3_USE_PRESIGNED_REDIRECT === "true";
 
     if (usePresigned) {
-      const presignedUrl = getPresignedFileUrl(objectKey, 3600);
+      const presignedUrl = getPresignedFileUrl(
+        objectKey,
+        isPrivatePayment ? 300 : 3600
+      );
       return NextResponse.redirect(presignedUrl, {
         status: 302,
         headers: {
-          "Cache-Control": "private, max-age=300",
+          "Cache-Control": isPrivatePayment
+            ? "private, no-store"
+            : "private, max-age=300",
         },
       });
     }
@@ -51,7 +95,9 @@ export async function GET(
     return new NextResponse(new Uint8Array(bytes), {
       headers: {
         "Content-Type": stat.type || "application/octet-stream",
-        "Cache-Control": "public, max-age=31536000, immutable",
+        "Cache-Control": isPrivatePayment
+          ? "private, no-store"
+          : "public, max-age=31536000, immutable",
       },
     });
   } catch (err) {

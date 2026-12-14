@@ -3,7 +3,6 @@ import {
   getSessionUser,
   getUserProfileById,
   requireAuth,
-  setSessionCookie,
   updateProfileSchema,
   updateUserProfile,
 } from "@/src/modules/auth";
@@ -35,12 +34,6 @@ export async function PATCH(req: NextRequest) {
     }
 
     const updated = await updateUserProfile(auth.user.id, parsed.data);
-
-    await setSessionCookie({
-      id: updated.id,
-      username: updated.username,
-      role: updated.role,
-    });
 
     return ok(updated, "Profil berhasil diperbarui");
   } catch (err) {

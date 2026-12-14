@@ -22,7 +22,11 @@ export async function PATCH(
       return fail(parsed.error.issues[0]?.message ?? "Role tidak valid", 400);
     }
 
-    const updated = await updateCustomerRole(id, parsed.data.role);
+    const updated = await updateCustomerRole(
+      id,
+      parsed.data.role,
+      auth.user.id
+    );
     return ok(updated, "Role customer diperbarui");
   } catch (err) {
     return handleApiError(err);
@@ -38,7 +42,7 @@ export async function DELETE(
 
   try {
     const { id } = await context.params;
-    const deleted = await deleteCustomer(id);
+    const deleted = await deleteCustomer(id, auth.user.id);
     return ok(deleted, "Customer berhasil dihapus");
   } catch (err) {
     return handleApiError(err);

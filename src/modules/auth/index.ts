@@ -5,7 +5,6 @@ export {
   requireAdmin,
   requireAuth,
   setSessionCookie,
-  signSessionToken,
   verifySessionToken,
   type SessionUser,
 } from "./session";

@@ -1,5 +1,6 @@
 export {
   assertVerifiedPurchase,
+  canUserAccessPaymentProof,
   createOrder,
   deleteOrder,
   getOrderAnalytics,

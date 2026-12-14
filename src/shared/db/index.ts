@@ -9,6 +9,13 @@ export const relations = defineRelations(schema, (r) => ({
     cartItems: r.many.cartItems(),
     addresses: r.many.userAddresses(),
     reviews: r.many.productReviews(),
+    sessions: r.many.sessions(),
+  },
+  sessions: {
+    user: r.one.users({
+      from: r.sessions.userId,
+      to: r.users.id,
+    }),
   },
   userAddresses: {
     user: r.one.users({
