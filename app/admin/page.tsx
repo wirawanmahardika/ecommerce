@@ -350,11 +350,17 @@ export default function AdminOverviewPage() {
                   className="flex items-center justify-between gap-3 py-2.5"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <img
-                      src={p.imageUrl || "/img/shoes1.png"}
-                      alt={p.name}
-                      className="h-9 w-9 shrink-0 rounded-box bg-base-200 object-contain p-1"
-                    />
+                    {p.imageUrl ? (
+                      <img
+                        src={p.imageUrl}
+                        alt={p.name}
+                        className="h-9 w-9 shrink-0 rounded-box bg-base-200 object-contain p-1"
+                      />
+                    ) : (
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-box bg-base-200 text-base-content/30">
+                        <Package className="h-4 w-4" />
+                      </div>
+                    )}
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium">{p.name}</p>
                       <p className="text-xs text-base-content/60">

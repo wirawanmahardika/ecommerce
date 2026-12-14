@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Layers, ShoppingCart, Star } from "lucide-react";
+import { Check, Layers, Package, ShoppingCart, Star } from "lucide-react";
 import { formatCurrency } from "@/src/lib/utils";
 
 export interface ProductItem {
@@ -61,11 +61,17 @@ export default function ProductCard({
     <div className="card card-border group bg-base-100 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
       <Link href={detailHref} className="block">
         <figure className="relative h-52 bg-base-200 p-6">
-          <img
-            src={product.imageUrl || "/img/shoes1.png"}
-            alt={product.name}
-            className="max-h-40 w-auto object-contain transition-transform duration-300 group-hover:scale-105"
-          />
+          {product.imageUrl ? (
+            <img
+              src={product.imageUrl}
+              alt={product.name}
+              className="max-h-40 w-auto object-contain transition-transform duration-300 group-hover:scale-105"
+            />
+          ) : (
+            <div className="flex h-40 w-full items-center justify-center text-base-content/25">
+              <Package className="h-14 w-14" />
+            </div>
+          )}
           {!hasVariants && product.stock <= 0 && (
             <span className="badge badge-error badge-sm absolute left-3 top-3 font-semibold">
               Habis

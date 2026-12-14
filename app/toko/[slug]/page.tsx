@@ -115,7 +115,7 @@ export default function ProductDetailPage() {
             defaultVariant.imageUrl ||
               data.images?.[0]?.url ||
               data.imageUrl ||
-              "/img/shoes1.png"
+              ""
           );
         } else {
           setSelectedVariantId(null);
@@ -123,7 +123,7 @@ export default function ProductDetailPage() {
             data.images?.find((img) => img.isPrimary)?.url ||
             data.images?.[0]?.url ||
             data.imageUrl ||
-            "/img/shoes1.png";
+            "";
           setActiveImage(primaryImg);
         }
 
@@ -174,9 +174,6 @@ export default function ProductDetailPage() {
       pushUnique(v.imageUrl);
     }
 
-    if (urls.length === 0) {
-      urls.push("/img/shoes1.png");
-    }
     return urls;
   }, [product]);
 
@@ -186,7 +183,7 @@ export default function ProductDetailPage() {
     activeImage ||
     selectedVariant?.imageUrl ||
     galleryImages[0] ||
-    "/img/shoes1.png";
+    null;
 
   const handleSelectVariant = (variant: ProductVariant) => {
     setSelectedVariantId(variant.id);
@@ -330,12 +327,18 @@ export default function ProductDetailPage() {
             {/* Left: Image Gallery */}
             <div className="space-y-4 lg:col-span-6">
               <div className="card card-border overflow-hidden bg-base-100 shadow-sm">
-                <figure className="relative flex h-96 items-center justify-center bg-base-200/70 p-8 sm:h-[440px]">
-                  <img
-                    src={displayedImage}
-                    alt={product.name}
-                    className="max-h-full w-auto object-contain transition-all duration-300"
-                  />
+                <figure className="relative flex h-96 items-center justify-center bg-base-200/70 p-8 sm:h-110">
+                  {displayedImage ? (
+                    <img
+                      src={displayedImage}
+                      alt={product.name}
+                      className="max-h-full w-auto object-contain transition-all duration-300"
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center gap-2 text-base-content/25">
+                      <Package className="h-20 w-20" />
+                    </div>
+                  )}
                   {displayStock <= 0 && (
                     <span className="badge badge-error absolute left-4 top-4 font-semibold">
                       Stok Habis

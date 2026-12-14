@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { FolderTree, Pencil, Plus, Trash2, X } from "lucide-react";
+import { FolderTree, Package, Pencil, Plus, Trash2, X } from "lucide-react";
 import ConfirmModal from "@/src/components/admin/ConfirmModal";
 import ImageUploadField from "@/src/components/admin/ImageUploadField";
 import { useToast } from "@/src/components/admin/ToastProvider";
@@ -143,11 +143,17 @@ export default function AdminCategoriesPage() {
             <div key={c.id} className="card card-border bg-base-100 shadow-sm">
               <div className="card-body flex-row items-center justify-between p-4">
                 <div className="flex items-center gap-3 min-w-0">
-                  <img
-                    src={c.imageUrl || "/img/shoes1.png"}
-                    alt={c.name}
-                    className="h-14 w-14 shrink-0 rounded-box bg-base-200 object-contain p-1.5"
-                  />
+                  {c.imageUrl ? (
+                    <img
+                      src={c.imageUrl}
+                      alt={c.name}
+                      className="h-14 w-14 shrink-0 rounded-box bg-base-200 object-contain p-1.5"
+                    />
+                  ) : (
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-box bg-base-200 text-base-content/30">
+                      <Package className="h-6 w-6" />
+                    </div>
+                  )}
                   <div className="min-w-0">
                     <h3 className="truncate font-semibold capitalize">{c.name}</h3>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-base-content/50">

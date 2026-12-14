@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   ArrowRight,
   CreditCard,
+  Package,
   ShieldCheck,
   Sparkles,
   Truck,
@@ -28,12 +29,12 @@ export default function HomePage() {
     fetch("/api/categories")
       .then((r) => r.json())
       .then((j) => setCategories(j.data ?? []))
-      .catch(() => {});
+      .catch(() => { });
 
     fetch("/api/products?featured=true")
       .then((r) => r.json())
       .then((j) => setFeatured(j.data ?? []))
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   return (
@@ -75,7 +76,7 @@ export default function HomePage() {
           <div className="relative flex items-center justify-center">
             <div className="absolute h-72 w-72 rounded-full bg-primary/25 blur-3xl" />
             <img
-              src="/img/bg-image-home.png"
+              src="/img/hero-fashion.png"
               alt="TokoSedia Fashion"
               className="relative z-10 max-h-96 w-auto object-contain drop-shadow-2xl"
             />
@@ -144,26 +145,33 @@ export default function HomePage() {
             </Link>
           </div>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            {categories.map((cat) => (
-              <Link
-                key={cat.id}
-                href={`/toko?categoryId=${cat.id}`}
-                className="card card-border group bg-base-100 shadow-sm transition hover:-translate-y-0.5 hover:border-primary hover:shadow-md"
-              >
-                <div className="card-body items-center justify-center gap-3 p-6 text-center">
-                  <img
-                    src={
-                      cat.imageUrl || cat.previewImageUrl || "/img/shoes1.png"
-                    }
-                    alt={cat.name}
-                    className="h-20 w-20 object-contain transition-transform group-hover:scale-110"
-                  />
-                  <span className="text-sm font-semibold capitalize">
-                    {cat.name}
-                  </span>
-                </div>
-              </Link>
-            ))}
+            {categories.map((cat) => {
+              const catImg = cat.imageUrl || cat.previewImageUrl;
+              return (
+                <Link
+                  key={cat.id}
+                  href={`/toko?categoryId=${cat.id}`}
+                  className="card card-border group bg-base-100 shadow-sm transition hover:-translate-y-0.5 hover:border-primary hover:shadow-md"
+                >
+                  <div className="card-body items-center justify-center gap-3 p-6 text-center">
+                    {catImg ? (
+                      <img
+                        src={catImg}
+                        alt={cat.name}
+                        className="h-20 w-20 object-contain transition-transform group-hover:scale-110"
+                      />
+                    ) : (
+                      <div className="flex h-20 w-20 items-center justify-center rounded-box bg-base-200 text-base-content/30 transition-transform group-hover:scale-110">
+                        <Package className="h-9 w-9" />
+                      </div>
+                    )}
+                    <span className="text-sm font-semibold capitalize">
+                      {cat.name}
+                    </span>
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         </section>
       )}

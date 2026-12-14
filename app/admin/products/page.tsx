@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { Pencil, Plus, Search, Star, Trash2, X } from "lucide-react";
+import { Package, Pencil, Plus, Search, Star, Trash2, X } from "lucide-react";
 import ConfirmModal from "@/src/components/admin/ConfirmModal";
 import ImageUploadField from "@/src/components/admin/ImageUploadField";
 import PaginationBar, {
@@ -355,11 +355,17 @@ export default function AdminProductsPage() {
                 <tr key={p.id} className="hover:bg-base-200/50">
                   <td>
                     <div className="flex items-center gap-3">
-                      <img
-                        src={p.imageUrl || "/img/shoes1.png"}
-                        alt={p.name}
-                        className="h-10 w-10 rounded-box bg-base-200 object-contain p-1"
-                      />
+                      {p.imageUrl ? (
+                        <img
+                          src={p.imageUrl}
+                          alt={p.name}
+                          className="h-10 w-10 rounded-box bg-base-200 object-contain p-1"
+                        />
+                      ) : (
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-box bg-base-200 text-base-content/30">
+                          <Package className="h-5 w-5" />
+                        </div>
+                      )}
                       <span className="font-semibold">{p.name}</span>
                     </div>
                   </td>

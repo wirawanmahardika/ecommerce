@@ -8,6 +8,7 @@ import {
   Download,
   ExternalLink,
   Eye,
+  Package,
   Search,
   ShieldCheck,
   Trash2,
@@ -682,18 +683,24 @@ export default function AdminOrdersPage() {
                   const img =
                     item.productImageUrl ||
                     item.product?.imageUrl ||
-                    "/img/shoes1.png";
+                    null;
                   return (
                     <div
                       key={item.id}
                       className="flex items-center justify-between gap-3 p-3"
                     >
                       <div className="flex items-center gap-2.5">
-                        <img
-                          src={img}
-                          alt={name}
-                          className="h-10 w-10 rounded-box bg-base-200 object-contain p-1"
-                        />
+                        {img ? (
+                          <img
+                            src={img}
+                            alt={name}
+                            className="h-10 w-10 rounded-box bg-base-200 object-contain p-1"
+                          />
+                        ) : (
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-box bg-base-200 text-base-content/30">
+                            <Package className="h-5 w-5" />
+                          </div>
+                        )}
                         <div>
                           <p className="font-medium">{name}</p>
                           {item.variantName && (

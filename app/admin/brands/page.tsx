@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { Pencil, Plus, Trash2, X } from "lucide-react";
+import { Pencil, Plus, Tag, Trash2, X } from "lucide-react";
 import ConfirmModal from "@/src/components/admin/ConfirmModal";
 import ImageUploadField from "@/src/components/admin/ImageUploadField";
 import { useToast } from "@/src/components/admin/ToastProvider";
@@ -126,11 +126,17 @@ export default function AdminBrandsPage() {
           <div key={b.id} className="card card-border bg-base-100 shadow-sm">
             <div className="card-body flex-row items-center justify-between p-4">
               <div className="flex items-center gap-3">
-                <img
-                  src={b.logoUrl || "/img/nike.png"}
-                  alt={b.name}
-                  className="h-14 w-14 rounded-box bg-base-200 object-contain p-1.5"
-                />
+                {b.logoUrl ? (
+                  <img
+                    src={b.logoUrl}
+                    alt={b.name}
+                    className="h-14 w-14 rounded-box bg-base-200 object-contain p-1.5"
+                  />
+                ) : (
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-box bg-base-200 text-base-content/30">
+                    <Tag className="h-6 w-6" />
+                  </div>
+                )}
                 <div>
                   <h3 className="font-semibold capitalize">{b.name}</h3>
                   <p className="text-xs text-base-content/50">#{b.id}</p>

@@ -32,11 +32,11 @@ async function seed() {
     .onConflictDoNothing();
 
   const brandSeeds = [
-    { name: "Nike", logoUrl: "/img/nike.png" },
-    { name: "Adidas", logoUrl: "/img/adidas.png" },
-    { name: "Converse", logoUrl: "/img/converse.png" },
-    { name: "Puma", logoUrl: "/img/puma.png" },
-    { name: "Gucci", logoUrl: "/img/gucci.png" },
+    { name: "Nike", logoUrl: null },
+    { name: "Adidas", logoUrl: null },
+    { name: "Converse", logoUrl: null },
+    { name: "Puma", logoUrl: null },
+    { name: "Gucci", logoUrl: null },
   ];
 
   for (const b of brandSeeds) {
@@ -47,10 +47,10 @@ async function seed() {
   }
 
   const categorySeeds = [
-    { name: "Sepatu", imageUrl: "/img/shoes1.png" },
-    { name: "Baju", imageUrl: "/img/baju.png" },
-    { name: "Celana", imageUrl: "/img/celana.png" },
-    { name: "Aksesoris", imageUrl: "/img/kalung.png" },
+    { name: "Sepatu", imageUrl: null },
+    { name: "Baju", imageUrl: null },
+    { name: "Celana", imageUrl: null },
+    { name: "Aksesoris", imageUrl: null },
   ];
 
   for (const c of categorySeeds) {
@@ -73,7 +73,7 @@ async function seed() {
       category: "Sepatu",
       price: 1450000,
       stock: 15,
-      imageUrl: "/img/shoes1.png",
+      imageUrl: null,
       isFeatured: true,
       description: "Sepatu lari ikonik dengan bantalan udara yang nyaman untuk aktivitas harian.",
     },
@@ -83,7 +83,7 @@ async function seed() {
       category: "Sepatu",
       price: 1850000,
       stock: 12,
-      imageUrl: "/img/shoes2.png",
+      imageUrl: null,
       isFeatured: true,
       description: "Desain responsif dengan sol empuk untuk performa maksimal.",
     },
@@ -93,7 +93,7 @@ async function seed() {
       category: "Sepatu",
       price: 890000,
       stock: 20,
-      imageUrl: "/img/shoes3.png",
+      imageUrl: null,
       isFeatured: true,
       description: "Sneakers kanvas klasik yang cocok untuk segala gaya kasual.",
     },
@@ -103,7 +103,7 @@ async function seed() {
       category: "Baju",
       price: 320000,
       stock: 30,
-      imageUrl: "/img/baju.png",
+      imageUrl: null,
       isFeatured: true,
       description: "Kaos katun premium yang ringan dan breathable.",
     },
@@ -113,7 +113,7 @@ async function seed() {
       category: "Celana",
       price: 650000,
       stock: 18,
-      imageUrl: "/img/celana.png",
+      imageUrl: null,
       isFeatured: false,
       description: "Celana kasual modern dengan potongan relaxed fit.",
     },
@@ -123,7 +123,7 @@ async function seed() {
       category: "Aksesoris",
       price: 3200000,
       stock: 5,
-      imageUrl: "/img/kalung.png",
+      imageUrl: null,
       isFeatured: false,
       description: "Aksesoris kalung elegan dengan detail mewah.",
     },
@@ -133,7 +133,7 @@ async function seed() {
       category: "Aksesoris",
       price: 2100000,
       stock: 8,
-      imageUrl: "/img/gelang.png",
+      imageUrl: null,
       isFeatured: false,
       description: "Gelang kulit premium dengan sentuhan modern.",
     },

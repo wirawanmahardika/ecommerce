@@ -270,11 +270,17 @@ export default function CartPage() {
                 >
                   <div className="card-body flex-row items-center gap-4 p-4 sm:p-5">
                     <Link href={`/toko/${item.slug || item.productId}`}>
-                      <img
-                        src={item.imageUrl || "/img/shoes1.png"}
-                        alt={item.name}
-                        className="h-20 w-20 rounded-box bg-base-200 object-contain p-2 sm:h-24 sm:w-24"
-                      />
+                      {item.imageUrl ? (
+                        <img
+                          src={item.imageUrl}
+                          alt={item.name}
+                          className="h-20 w-20 rounded-box bg-base-200 object-contain p-2 sm:h-24 sm:w-24"
+                        />
+                      ) : (
+                        <div className="flex h-20 w-20 items-center justify-center rounded-box bg-base-200 text-base-content/30 sm:h-24 sm:w-24">
+                          <ShoppingBag className="h-8 w-8" />
+                        </div>
+                      )}
                     </Link>
                     <div className="flex flex-1 flex-col gap-1">
                       <Link
