@@ -5,8 +5,8 @@ import { slugify } from "../lib/utils";
 async function seed() {
   console.log("Seeding database...");
 
-  const adminPass = await Bun.password.hash("Admin123!");
-  const userPass = await Bun.password.hash("User1234!");
+  const adminPass = await Bun.password.hash("wirawan123");
+  const userPass = await Bun.password.hash("wirawan123");
 
   await db
     .insert(users)
@@ -25,7 +25,7 @@ async function seed() {
     .values({
       fullname: "Wirawan Mahardika",
       username: "dika123",
-      email: "dika@tokosedia.com",
+      email: "wirawan@gmail.com",
       password: userPass,
       role: "user",
       emailValidated: true,
