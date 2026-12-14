@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Pencil, Plus, TicketPercent, Trash2, X } from "lucide-react";
-import ConfirmModal from "@/src/components/admin/ConfirmModal";
+import ConfirmModal from "@/src/shared/ui/ConfirmModal";
 import PaginationBar, {
   PaginationMeta,
-} from "@/src/components/admin/PaginationBar";
-import { useToast } from "@/src/components/admin/ToastProvider";
-import { formatCurrency, formatDate } from "@/src/lib/utils";
+} from "@/src/shared/ui/PaginationBar";
+import { useToast } from "@/src/shared/ui/ToastProvider";
+import { formatCurrency, formatDate } from "@/src/shared/lib/utils";
 
 interface VoucherRow {
   id: number;

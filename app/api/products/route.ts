@@ -1,14 +1,17 @@
 import { NextRequest } from "next/server";
-import { requireAdmin } from "@/src/lib/auth";
+import { requireAdmin } from "@/src/modules/auth";
+import {
+  createProduct,
+  listProducts,
+  productSchema,
+} from "@/src/modules/catalog";
 import {
   fail,
   handleApiError,
   ok,
   okPaginated,
   parsePagination,
-} from "@/src/lib/response";
-import { productSchema } from "@/src/lib/validators";
-import { createProduct, listProducts } from "@/src/services/product.service";
+} from "@/src/shared/lib/response";
 
 function parseIdList(value: string | null): number[] | undefined {
   if (!value) return undefined;

@@ -1,8 +1,11 @@
 import { NextRequest } from "next/server";
-import { requireAdmin } from "@/src/lib/auth";
-import { fail, handleApiError, ok } from "@/src/lib/response";
-import { voucherSchema } from "@/src/lib/validators";
-import { deleteVoucher, updateVoucher } from "@/src/services/voucher.service";
+import { requireAdmin } from "@/src/modules/auth";
+import {
+  deleteVoucher,
+  updateVoucher,
+  voucherSchema,
+} from "@/src/modules/vouchers";
+import { fail, handleApiError, ok } from "@/src/shared/lib/response";
 
 export async function PATCH(
   req: NextRequest,

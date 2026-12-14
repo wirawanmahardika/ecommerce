@@ -1,11 +1,7 @@
 import { NextRequest } from "next/server";
-import { eq } from "drizzle-orm";
-import { db, brands } from "@/src/db";
-import { requireAdmin } from "@/src/lib/auth";
-import { fail, handleApiError, ok } from "@/src/lib/response";
-import { cleanupReplacedS3Urls, deleteS3ByUrl } from "@/src/lib/s3";
-import { slugify } from "@/src/lib/utils";
-import { brandSchema } from "@/src/lib/validators";
+import { requireAdmin } from "@/src/modules/auth";
+import { brandSchema, deleteBrand, updateBrand } from "@/src/modules/catalog";
+import { fail, handleApiError, ok } from "@/src/shared/lib/response";
 
 export async function PATCH(
   req: NextRequest,
@@ -27,28 +23,7 @@ export async function PATCH(
       return fail(parsed.error.issues[0]?.message ?? "Data tidak valid", 400);
     }
 
-    const [existing] = await db
-      .select({ logoUrl: brands.logoUrl })
-      .from(brands)
-      .where(eq(brands.id, brandId))
-      .limit(1);
-
-    if (!existing) return fail("Brand tidak ditemukan", 404);
-
-    const nextLogoUrl = parsed.data.logoUrl ?? null;
-
-    const [updated] = await db
-      .update(brands)
-      .set({
-        name: parsed.data.name,
-        slug: slugify(parsed.data.name),
-        logoUrl: nextLogoUrl,
-      })
-      .where(eq(brands.id, brandId))
-      .returning();
-
-    await cleanupReplacedS3Urls([existing.logoUrl], [nextLogoUrl]);
-
+    const updated = await updateBrand(brandId, parsed.data);
     return ok(updated, "Brand berhasil diperbarui");
   } catch (err) {
     return handleApiError(err);
@@ -69,15 +44,7 @@ export async function DELETE(
       return fail("ID brand tidak valid", 400);
     }
 
-    const [deleted] = await db
-      .delete(brands)
-      .where(eq(brands.id, brandId))
-      .returning();
-
-    if (!deleted) return fail("Brand tidak ditemukan", 404);
-
-    await deleteS3ByUrl(deleted.logoUrl);
-
+    const deleted = await deleteBrand(brandId);
     return ok(deleted, "Brand berhasil dihapus");
   } catch (err) {
     return handleApiError(err);

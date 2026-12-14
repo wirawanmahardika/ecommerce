@@ -16,13 +16,13 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import ConfirmModal from "@/src/components/admin/ConfirmModal";
+import ConfirmModal from "@/src/shared/ui/ConfirmModal";
 import PaginationBar, {
   PaginationMeta,
-} from "@/src/components/admin/PaginationBar";
-import StatusBadge from "@/src/components/admin/StatusBadge";
-import { useToast } from "@/src/components/admin/ToastProvider";
-import { formatCurrency, formatDate } from "@/src/lib/utils";
+} from "@/src/shared/ui/PaginationBar";
+import StatusBadge from "@/src/shared/ui/StatusBadge";
+import { useToast } from "@/src/shared/ui/ToastProvider";
+import { formatCurrency, formatDate } from "@/src/shared/lib/utils";
 
 interface OrderItem {
   id: number;

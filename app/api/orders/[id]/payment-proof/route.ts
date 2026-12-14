@@ -1,8 +1,10 @@
 import { NextRequest } from "next/server";
-import { requireAuth } from "@/src/lib/auth";
-import { fail, handleApiError, ok } from "@/src/lib/response";
-import { uploadPaymentProofSchema } from "@/src/lib/validators";
-import { submitPaymentProof } from "@/src/services/order.service";
+import { requireAuth } from "@/src/modules/auth";
+import {
+  submitPaymentProof,
+  uploadPaymentProofSchema,
+} from "@/src/modules/orders";
+import { fail, handleApiError, ok } from "@/src/shared/lib/response";
 
 export async function POST(
   req: NextRequest,

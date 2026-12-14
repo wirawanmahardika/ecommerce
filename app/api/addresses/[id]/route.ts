@@ -1,11 +1,11 @@
 import { NextRequest } from "next/server";
-import { requireAuth } from "@/src/lib/auth";
-import { fail, handleApiError, ok } from "@/src/lib/response";
-import { addressSchema } from "@/src/lib/validators";
 import {
+  addressSchema,
   deleteUserAddress,
   updateUserAddress,
-} from "@/src/services/address.service";
+} from "@/src/modules/addresses";
+import { requireAuth } from "@/src/modules/auth";
+import { fail, handleApiError, ok } from "@/src/shared/lib/response";
 
 export async function PATCH(
   req: NextRequest,

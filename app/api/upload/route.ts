@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
-import { requireAuth } from "@/src/lib/auth";
-import { fail, handleApiError, ok } from "@/src/lib/response";
-import { uploadToS3 } from "@/src/lib/s3";
+import { requireAuth } from "@/src/modules/auth";
+import { fail, handleApiError, ok } from "@/src/shared/lib/response";
+import { uploadToS3 } from "@/src/shared/lib/s3";
 
 const ALLOWED_TYPES = new Set([
   "image/jpeg",

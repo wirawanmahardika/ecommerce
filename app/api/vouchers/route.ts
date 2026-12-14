@@ -1,14 +1,17 @@
 import { NextRequest } from "next/server";
-import { requireAdmin } from "@/src/lib/auth";
+import { requireAdmin } from "@/src/modules/auth";
+import {
+  createVoucher,
+  listVouchers,
+  voucherSchema,
+} from "@/src/modules/vouchers";
 import {
   fail,
   handleApiError,
   ok,
   okPaginated,
   parsePagination,
-} from "@/src/lib/response";
-import { voucherSchema } from "@/src/lib/validators";
-import { createVoucher, listVouchers } from "@/src/services/voucher.service";
+} from "@/src/shared/lib/response";
 
 export async function GET(req: NextRequest) {
   const auth = await requireAdmin();

@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Search, Trash2 } from "lucide-react";
-import ConfirmModal from "@/src/components/admin/ConfirmModal";
+import ConfirmModal from "@/src/shared/ui/ConfirmModal";
 import PaginationBar, {
   PaginationMeta,
-} from "@/src/components/admin/PaginationBar";
-import { useToast } from "@/src/components/admin/ToastProvider";
+} from "@/src/shared/ui/PaginationBar";
+import { useToast } from "@/src/shared/ui/ToastProvider";
 
 interface CustomerRow {
   id: string;

@@ -1,18 +1,19 @@
 import { NextRequest } from "next/server";
-import { requireAuth } from "@/src/lib/auth";
+import { requireAuth } from "@/src/modules/auth";
+import {
+  checkoutSchema,
+  createOrder,
+  listOrders,
+  orderStatusSchema,
+  paymentStatusSchema,
+} from "@/src/modules/orders";
 import {
   fail,
   handleApiError,
   ok,
   okPaginated,
   parsePagination,
-} from "@/src/lib/response";
-import {
-  checkoutSchema,
-  orderStatusSchema,
-  paymentStatusSchema,
-} from "@/src/lib/validators";
-import { createOrder, listOrders } from "@/src/services/order.service";
+} from "@/src/shared/lib/response";
 
 export async function GET(req: NextRequest) {
   const auth = await requireAuth();

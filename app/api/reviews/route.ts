@@ -1,17 +1,17 @@
 import { NextRequest } from "next/server";
-import { requireAuth } from "@/src/lib/auth";
+import { requireAuth } from "@/src/modules/auth";
+import {
+  createReviewSchema,
+  listProductReviews,
+  upsertVerifiedReview,
+} from "@/src/modules/reviews";
 import {
   fail,
   handleApiError,
   ok,
   okPaginated,
   parsePagination,
-} from "@/src/lib/response";
-import { createReviewSchema } from "@/src/lib/validators";
-import {
-  listProductReviews,
-  upsertVerifiedReview,
-} from "@/src/services/review.service";
+} from "@/src/shared/lib/response";
 
 export async function GET(req: NextRequest) {
   try {

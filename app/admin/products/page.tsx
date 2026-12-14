@@ -2,13 +2,13 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Package, Pencil, Plus, Search, Star, Trash2, X } from "lucide-react";
-import ConfirmModal from "@/src/components/admin/ConfirmModal";
-import ImageUploadField from "@/src/components/admin/ImageUploadField";
+import ConfirmModal from "@/src/shared/ui/ConfirmModal";
+import ImageUploadField from "@/src/shared/ui/ImageUploadField";
 import PaginationBar, {
   PaginationMeta,
-} from "@/src/components/admin/PaginationBar";
-import { useToast } from "@/src/components/admin/ToastProvider";
-import { formatCurrency } from "@/src/lib/utils";
+} from "@/src/shared/ui/PaginationBar";
+import { useToast } from "@/src/shared/ui/ToastProvider";
+import { formatCurrency } from "@/src/shared/lib/utils";
 
 interface ProductRow {
   id: number;

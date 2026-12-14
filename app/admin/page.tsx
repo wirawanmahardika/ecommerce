@@ -11,8 +11,8 @@ import {
   TrendingUp,
   Users,
 } from "lucide-react";
-import StatusBadge from "@/src/components/admin/StatusBadge";
-import { formatCurrency, formatDate } from "@/src/lib/utils";
+import StatusBadge from "@/src/shared/ui/StatusBadge";
+import { formatCurrency, formatDate } from "@/src/shared/lib/utils";
 
 interface StatsData {
   customers: number;

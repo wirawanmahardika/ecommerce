@@ -19,9 +19,9 @@ import {
   User,
   X,
 } from "lucide-react";
-import Navbar from "@/src/components/store/Navbar";
-import Footer from "@/src/components/store/Footer";
-import { formatCurrency, formatDate } from "@/src/lib/utils";
+import Navbar from "@/src/shared/layouts/Navbar";
+import Footer from "@/src/shared/layouts/Footer";
+import { formatCurrency, formatDate } from "@/src/shared/lib/utils";
 
 interface UserProfile {
   id: string;

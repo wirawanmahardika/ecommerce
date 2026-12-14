@@ -1,8 +1,11 @@
 import { NextRequest } from "next/server";
-import { eq } from "drizzle-orm";
-import { db, users } from "@/src/db";
-import { requireAdmin } from "@/src/lib/auth";
-import { fail, handleApiError, ok } from "@/src/lib/response";
+import {
+  deleteCustomer,
+  requireAdmin,
+  updateCustomerRole,
+  updateCustomerRoleSchema,
+} from "@/src/modules/auth";
+import { fail, handleApiError, ok } from "@/src/shared/lib/response";
 
 export async function PATCH(
   req: NextRequest,
@@ -13,19 +16,13 @@ export async function PATCH(
 
   try {
     const { id } = await context.params;
-    const { role } = await req.json();
-
-    if (role !== "user" && role !== "admin") {
-      return fail("Role tidak valid", 400);
+    const body = await req.json();
+    const parsed = updateCustomerRoleSchema.safeParse(body);
+    if (!parsed.success) {
+      return fail(parsed.error.issues[0]?.message ?? "Role tidak valid", 400);
     }
 
-    const [updated] = await db
-      .update(users)
-      .set({ role, updatedAt: new Date() })
-      .where(eq(users.id, id))
-      .returning({ id: users.id, role: users.role });
-
-    if (!updated) return fail("Customer tidak ditemukan", 404);
+    const updated = await updateCustomerRole(id, parsed.data.role);
     return ok(updated, "Role customer diperbarui");
   } catch (err) {
     return handleApiError(err);
@@ -41,12 +38,7 @@ export async function DELETE(
 
   try {
     const { id } = await context.params;
-    const [deleted] = await db
-      .delete(users)
-      .where(eq(users.id, id))
-      .returning({ id: users.id });
-
-    if (!deleted) return fail("Customer tidak ditemukan", 404);
+    const deleted = await deleteCustomer(id);
     return ok(deleted, "Customer berhasil dihapus");
   } catch (err) {
     return handleApiError(err);

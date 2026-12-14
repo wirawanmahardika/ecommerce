@@ -1,12 +1,12 @@
 import { NextRequest } from "next/server";
-import { requireAdmin } from "@/src/lib/auth";
-import { fail, handleApiError, ok } from "@/src/lib/response";
-import { updateProductSchema } from "@/src/lib/validators";
+import { requireAdmin } from "@/src/modules/auth";
 import {
   deleteProduct,
   getProductByIdOrSlug,
   updateProduct,
-} from "@/src/services/product.service";
+  updateProductSchema,
+} from "@/src/modules/catalog";
+import { fail, handleApiError, ok } from "@/src/shared/lib/response";
 
 export async function GET(
   _req: NextRequest,

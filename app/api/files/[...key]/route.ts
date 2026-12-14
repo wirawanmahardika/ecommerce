@@ -3,7 +3,7 @@ import {
   getPresignedFileUrl,
   getPublicFileUrl,
   getS3Client,
-} from "@/src/lib/s3";
+} from "@/src/shared/lib/s3";
 
 export async function GET(
   req: NextRequest,

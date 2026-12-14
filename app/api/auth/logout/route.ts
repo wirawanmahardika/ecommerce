@@ -1,5 +1,5 @@
-import { clearSessionCookie } from "@/src/lib/auth";
-import { ok } from "@/src/lib/response";
+import { clearSessionCookie } from "@/src/modules/auth";
+import { ok } from "@/src/shared/lib/response";
 
 export async function POST() {
   await clearSessionCookie();

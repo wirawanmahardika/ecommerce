@@ -1,8 +1,10 @@
 import { NextRequest } from "next/server";
-import { db, users } from "@/src/db";
-import { fail, handleApiError, ok } from "@/src/lib/response";
-import { signupSchema } from "@/src/lib/validators";
-import { setSessionCookie } from "@/src/lib/auth";
+import {
+  registerUser,
+  setSessionCookie,
+  signupSchema,
+} from "@/src/modules/auth";
+import { fail, handleApiError, ok } from "@/src/shared/lib/response";
 
 export async function POST(req: NextRequest) {
   try {
@@ -12,25 +14,7 @@ export async function POST(req: NextRequest) {
       return fail(parsed.error.issues[0]?.message ?? "Data tidak valid", 400);
     }
 
-    const { fullname, username, email, password } = parsed.data;
-    const hashPassword = await Bun.password.hash(password);
-
-    const [createdUser] = await db
-      .insert(users)
-      .values({
-        fullname,
-        username,
-        email,
-        password: hashPassword,
-        role: "user",
-      })
-      .returning({
-        id: users.id,
-        fullname: users.fullname,
-        username: users.username,
-        email: users.email,
-        role: users.role,
-      });
+    const createdUser = await registerUser(parsed.data);
 
     await setSessionCookie({
       id: createdUser.id,

@@ -1,0 +1,1 @@
+export { getAdminDashboardStats } from "./service";

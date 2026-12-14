@@ -1,12 +1,10 @@
 import { NextRequest } from "next/server";
-import { and, count, desc, eq, ilike, or, SQL } from "drizzle-orm";
-import { db, users } from "@/src/db";
-import { requireAdmin } from "@/src/lib/auth";
+import { listCustomers, requireAdmin } from "@/src/modules/auth";
 import {
   handleApiError,
   okPaginated,
   parsePagination,
-} from "@/src/lib/response";
+} from "@/src/shared/lib/response";
 
 export async function GET(req: NextRequest) {
   const auth = await requireAdmin();
@@ -15,54 +13,11 @@ export async function GET(req: NextRequest) {
   try {
     const sp = req.nextUrl.searchParams;
     const pagination = parsePagination(sp, 20, 100);
-    const q = sp.get("q")?.trim();
-    const role = sp.get("role");
-
-    const conditions: SQL[] = [];
-    if (q) {
-      const pattern = `%${q}%`;
-      conditions.push(
-        or(
-          ilike(users.fullname, pattern),
-          ilike(users.username, pattern),
-          ilike(users.email, pattern)
-        )!
-      );
-    }
-    if (role === "user" || role === "admin") {
-      conditions.push(eq(users.role, role));
-    }
-
-    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-
-    const [countResult, rows] = await Promise.all([
-      db.select({ total: count() }).from(users).where(whereClause),
-      db
-        .select({
-          id: users.id,
-          fullname: users.fullname,
-          username: users.username,
-          email: users.email,
-          role: users.role,
-          avatarUrl: users.avatarUrl,
-          createdAt: users.createdAt,
-        })
-        .from(users)
-        .where(whereClause)
-        .orderBy(desc(users.createdAt))
-        .limit(pagination.limit)
-        .offset(pagination.offset),
-    ]);
-
-    const total = Number(countResult[0]?.total ?? 0);
-    return okPaginated(rows, {
-      page: pagination.page,
-      limit: pagination.limit,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / pagination.limit)),
-      hasNextPage: pagination.page < Math.max(1, Math.ceil(total / pagination.limit)),
-      hasPrevPage: pagination.page > 1,
-    });
+    const { items, meta } = await listCustomers(
+      { q: sp.get("q")?.trim(), role: sp.get("role") },
+      pagination
+    );
+    return okPaginated(items, meta);
   } catch (err) {
     return handleApiError(err);
   }

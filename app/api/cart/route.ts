@@ -1,13 +1,14 @@
 import { NextRequest } from "next/server";
-import { requireAuth } from "@/src/lib/auth";
-import { fail, handleApiError, ok } from "@/src/lib/response";
-import { addToCartSchema, updateCartSchema } from "@/src/lib/validators";
+import { requireAuth } from "@/src/modules/auth";
 import {
   addToCart,
+  addToCartSchema,
   listCartItems,
   removeCartItem,
   updateCartItem,
-} from "@/src/services/cart.service";
+  updateCartSchema,
+} from "@/src/modules/cart";
+import { fail, handleApiError, ok } from "@/src/shared/lib/response";
 
 export async function GET() {
   const auth = await requireAuth();

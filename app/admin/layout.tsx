@@ -1,4 +1,4 @@
-import AdminLayoutShell from "@/src/components/admin/AdminLayout";
+import AdminLayoutShell from "@/src/shared/layouts/AdminLayout";
 
 export default function AdminLayout({
   children,

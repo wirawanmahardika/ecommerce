@@ -1,9 +1,13 @@
 import { NextRequest } from "next/server";
-import { eq } from "drizzle-orm";
-import { db, users } from "@/src/db";
-import { getSessionUser, requireAuth, setSessionCookie } from "@/src/lib/auth";
-import { fail, handleApiError, ok } from "@/src/lib/response";
-import { updateProfileSchema } from "@/src/lib/validators";
+import {
+  getSessionUser,
+  getUserProfileById,
+  requireAuth,
+  setSessionCookie,
+  updateProfileSchema,
+  updateUserProfile,
+} from "@/src/modules/auth";
+import { fail, handleApiError, ok } from "@/src/shared/lib/response";
 
 export async function GET() {
   const session = await getSessionUser();
@@ -12,20 +16,8 @@ export async function GET() {
   }
 
   try {
-    const [row] = await db
-      .select({
-        id: users.id,
-        email: users.email,
-        fullname: users.fullname,
-        username: users.username,
-        role: users.role,
-        avatarUrl: users.avatarUrl,
-      })
-      .from(users)
-      .where(eq(users.id, session.id))
-      .limit(1);
-
-    return ok(row ?? null);
+    const profile = await getUserProfileById(session.id);
+    return ok(profile);
   } catch (err) {
     return handleApiError(err);
   }
@@ -42,24 +34,7 @@ export async function PATCH(req: NextRequest) {
       return fail(parsed.error.issues[0]?.message ?? "Data tidak valid", 400);
     }
 
-    const [updated] = await db
-      .update(users)
-      .set({
-        fullname: parsed.data.fullname,
-        username: parsed.data.username,
-        email: parsed.data.email,
-        avatarUrl: parsed.data.avatarUrl ?? null,
-        updatedAt: new Date(),
-      })
-      .where(eq(users.id, auth.user.id))
-      .returning({
-        id: users.id,
-        fullname: users.fullname,
-        username: users.username,
-        email: users.email,
-        role: users.role,
-        avatarUrl: users.avatarUrl,
-      });
+    const updated = await updateUserProfile(auth.user.id, parsed.data);
 
     await setSessionCookie({
       id: updated.id,

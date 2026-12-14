@@ -2,9 +2,9 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { FolderTree, Package, Pencil, Plus, Trash2, X } from "lucide-react";
-import ConfirmModal from "@/src/components/admin/ConfirmModal";
-import ImageUploadField from "@/src/components/admin/ImageUploadField";
-import { useToast } from "@/src/components/admin/ToastProvider";
+import ConfirmModal from "@/src/shared/ui/ConfirmModal";
+import ImageUploadField from "@/src/shared/ui/ImageUploadField";
+import { useToast } from "@/src/shared/ui/ToastProvider";
 
 interface CategoryRow {
   id: number;

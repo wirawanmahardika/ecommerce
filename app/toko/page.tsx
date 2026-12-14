@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Search, SlidersHorizontal, X } from "lucide-react";
-import Navbar from "@/src/components/store/Navbar";
-import Footer from "@/src/components/store/Footer";
-import ProductCard, { ProductItem } from "@/src/components/store/ProductCard";
+import Navbar from "@/src/shared/layouts/Navbar";
+import Footer from "@/src/shared/layouts/Footer";
+import { ProductCard, type ProductItem } from "@/src/modules/catalog/client";
 
 interface FilterOption {
   id: number;
@@ -25,27 +25,6 @@ export default function TokoPage() {
   const [sort, setSort] = useState("newest");
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
-  const fetchProducts = useCallback(async () => {
-    setLoading(true);
-    const params = new URLSearchParams();
-    if (query.trim()) params.set("q", query.trim());
-    if (selectedCategories.length > 0)
-      params.set("categoryIds", selectedCategories.join(","));
-    if (selectedBrands.length > 0)
-      params.set("brandIds", selectedBrands.join(","));
-    if (minPrice) params.set("minPrice", minPrice);
-    if (maxPrice) params.set("maxPrice", maxPrice);
-    if (sort) params.set("sort", sort);
-
-    try {
-      const res = await fetch(`/api/products?${params.toString()}`);
-      const json = await res.json();
-      setProducts(json.data ?? []);
-    } finally {
-      setLoading(false);
-    }
-  }, [query, selectedCategories, selectedBrands, minPrice, maxPrice, sort]);
-
   useEffect(() => {
     fetch("/api/categories")
       .then((r) => r.json())
@@ -59,8 +38,30 @@ export default function TokoPage() {
   }, []);
 
   useEffect(() => {
-    fetchProducts();
-  }, [fetchProducts]);
+    let active = true;
+    const params = new URLSearchParams();
+    if (query.trim()) params.set("q", query.trim());
+    if (selectedCategories.length > 0)
+      params.set("categoryIds", selectedCategories.join(","));
+    if (selectedBrands.length > 0)
+      params.set("brandIds", selectedBrands.join(","));
+    if (minPrice) params.set("minPrice", minPrice);
+    if (maxPrice) params.set("maxPrice", maxPrice);
+    if (sort) params.set("sort", sort);
+
+    fetch(`/api/products?${params.toString()}`)
+      .then((res) => res.json())
+      .then((json) => {
+        if (active) setProducts(json.data ?? []);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [query, selectedCategories, selectedBrands, minPrice, maxPrice, sort]);
 
   const toggleId = (list: number[], id: number, setter: (v: number[]) => void) => {
     setter(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);

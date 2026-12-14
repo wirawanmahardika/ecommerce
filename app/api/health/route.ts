@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { db } from "@/src/db";
-import { getS3Client } from "@/src/lib/s3";
+import { db } from "@/src/shared/db";
+import { getS3Client } from "@/src/shared/lib/s3";
 
 interface CheckResult {
   status: "ok" | "error";

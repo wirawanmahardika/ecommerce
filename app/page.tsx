@@ -10,9 +10,9 @@ import {
   Sparkles,
   Truck,
 } from "lucide-react";
-import Navbar from "@/src/components/store/Navbar";
-import Footer from "@/src/components/store/Footer";
-import ProductCard, { ProductItem } from "@/src/components/store/ProductCard";
+import Navbar from "@/src/shared/layouts/Navbar";
+import Footer from "@/src/shared/layouts/Footer";
+import { ProductCard, type ProductItem } from "@/src/modules/catalog/client";
 
 interface CategoryItem {
   id: number;

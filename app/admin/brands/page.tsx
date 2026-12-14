@@ -2,9 +2,9 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Pencil, Plus, Tag, Trash2, X } from "lucide-react";
-import ConfirmModal from "@/src/components/admin/ConfirmModal";
-import ImageUploadField from "@/src/components/admin/ImageUploadField";
-import { useToast } from "@/src/components/admin/ToastProvider";
+import ConfirmModal from "@/src/shared/ui/ConfirmModal";
+import ImageUploadField from "@/src/shared/ui/ImageUploadField";
+import { useToast } from "@/src/shared/ui/ToastProvider";
 
 interface BrandRow {
   id: number;

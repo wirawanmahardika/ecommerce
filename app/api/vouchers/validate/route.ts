@@ -1,8 +1,10 @@
 import { NextRequest } from "next/server";
-import { requireAuth } from "@/src/lib/auth";
-import { fail, handleApiError, ok } from "@/src/lib/response";
-import { validateVoucherSchema } from "@/src/lib/validators";
-import { validateVoucherForSubtotal } from "@/src/services/voucher.service";
+import { requireAuth } from "@/src/modules/auth";
+import {
+  validateVoucherForSubtotal,
+  validateVoucherSchema,
+} from "@/src/modules/vouchers";
+import { fail, handleApiError, ok } from "@/src/shared/lib/response";
 
 export async function POST(req: NextRequest) {
   const auth = await requireAuth();
