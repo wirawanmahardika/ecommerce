@@ -66,7 +66,7 @@ export default function Navbar({
   const navLinks = [
     { href: "/", label: "Home" },
     { href: "/toko", label: "Katalog" },
-    { href: "/profile", label: "Profil & Pesanan" },
+    ...(user ? [{ href: "/profile", label: "Profil & Pesanan" }] : []),
   ];
 
   return (
@@ -108,20 +108,22 @@ export default function Navbar({
         </div>
 
         <div className="navbar-end gap-2">
-          <Link
-            href="/cart"
-            className="btn btn-ghost btn-circle"
-            aria-label="Keranjang"
-          >
-            <div className="indicator">
-              <ShoppingCart className="h-5 w-5" />
-              {displayCartCount > 0 && (
-                <span className="badge badge-primary badge-xs indicator-item font-bold">
-                  {displayCartCount}
-                </span>
-              )}
-            </div>
-          </Link>
+          {user && (
+            <Link
+              href="/cart"
+              className="btn btn-ghost btn-circle"
+              aria-label="Keranjang"
+            >
+              <div className="indicator">
+                <ShoppingCart className="h-5 w-5" />
+                {displayCartCount > 0 && (
+                  <span className="badge badge-primary badge-xs indicator-item font-bold">
+                    {displayCartCount}
+                  </span>
+                )}
+              </div>
+            </Link>
+          )}
 
           {user ? (
             <div className="hidden items-center gap-2 sm:flex">
