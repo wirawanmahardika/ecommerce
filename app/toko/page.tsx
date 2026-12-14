@@ -76,91 +76,157 @@ export default function TokoPage() {
     setSort("newest");
   };
 
+  const activeFilterCount =
+    selectedCategories.length +
+    selectedBrands.length +
+    (minPrice ? 1 : 0) +
+    (maxPrice ? 1 : 0);
+
+  const hasAnyFilter = activeFilterCount > 0 || query.trim().length > 0;
+
   const FilterPanel = (
-    <div className="card card-border bg-base-100 shadow-sm">
-      <div className="card-body space-y-5 p-5">
-        <div className="flex items-center justify-between">
-          <h2 className="card-title text-base">Filter</h2>
+    <div className="rounded-box border border-base-300 bg-base-100 p-6 shadow-sm">
+      <div className="flex items-center justify-between gap-2 pb-4 border-b border-base-200">
+        <div className="flex items-center gap-2">
+          <SlidersHorizontal className="h-4 w-4 text-primary" />
+          <h2 className="text-base font-bold tracking-tight">Filter</h2>
+          {activeFilterCount > 0 && (
+            <span className="badge badge-primary badge-sm font-semibold">
+              {activeFilterCount}
+            </span>
+          )}
+        </div>
+        {hasAnyFilter && (
           <button
             type="button"
             onClick={resetFilters}
-            className="btn btn-link btn-xs px-0 text-primary no-underline hover:underline"
+            className="btn btn-ghost btn-xs text-primary hover:bg-primary/10"
           >
             Reset
           </button>
-        </div>
+        )}
+      </div>
 
-        <div className="space-y-2.5">
+      <div className="mt-5 space-y-6">
+        <div className="space-y-3">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
             Kategori
           </h3>
-          <div className="space-y-2">
-            {categories.map((cat) => (
-              <label
-                key={cat.id}
-                className="label cursor-pointer justify-start gap-2.5 p-0 text-sm"
-              >
-                <input
-                  type="checkbox"
-                  checked={selectedCategories.includes(cat.id)}
-                  onChange={() =>
-                    toggleId(selectedCategories, cat.id, setSelectedCategories)
-                  }
-                  className="checkbox checkbox-primary checkbox-sm"
-                />
-                <span className="capitalize">{cat.name}</span>
-              </label>
-            ))}
-          </div>
+          {categories.length === 0 ? (
+            <p className="text-xs text-base-content/50">Memuat kategori...</p>
+          ) : (
+            <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
+              {categories.map((cat) => {
+                const checked = selectedCategories.includes(cat.id);
+                return (
+                  <label
+                    key={cat.id}
+                    className={`flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${
+                      checked
+                        ? "bg-primary/10 font-medium text-primary"
+                        : "text-base-content/85 hover:bg-base-200/70"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        toggleId(
+                          selectedCategories,
+                          cat.id,
+                          setSelectedCategories
+                        )
+                      }
+                      className="checkbox checkbox-primary checkbox-sm shrink-0"
+                    />
+                    <span className="capitalize">{cat.name}</span>
+                  </label>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        <div className="divider my-0" />
+        <div className="border-t border-base-200" />
 
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
             Brand
           </h3>
-          <div className="space-y-2">
-            {brands.map((brand) => (
-              <label
-                key={brand.id}
-                className="label cursor-pointer justify-start gap-2.5 p-0 text-sm"
-              >
-                <input
-                  type="checkbox"
-                  checked={selectedBrands.includes(brand.id)}
-                  onChange={() =>
-                    toggleId(selectedBrands, brand.id, setSelectedBrands)
-                  }
-                  className="checkbox checkbox-primary checkbox-sm"
-                />
-                <span className="capitalize">{brand.name}</span>
-              </label>
-            ))}
-          </div>
+          {brands.length === 0 ? (
+            <p className="text-xs text-base-content/50">Memuat brand...</p>
+          ) : (
+            <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
+              {brands.map((brand) => {
+                const checked = selectedBrands.includes(brand.id);
+                return (
+                  <label
+                    key={brand.id}
+                    className={`flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${
+                      checked
+                        ? "bg-primary/10 font-medium text-primary"
+                        : "text-base-content/85 hover:bg-base-200/70"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        toggleId(selectedBrands, brand.id, setSelectedBrands)
+                      }
+                      className="checkbox checkbox-primary checkbox-sm shrink-0"
+                    />
+                    <span className="capitalize">{brand.name}</span>
+                  </label>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        <div className="divider my-0" />
+        <div className="border-t border-base-200" />
 
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
-            Rentang Harga (Rp)
+            Rentang Harga
           </h3>
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              type="number"
-              placeholder="Min"
-              value={minPrice}
-              onChange={(e) => setMinPrice(e.target.value)}
-              className="input input-bordered input-sm w-full"
-            />
-            <input
-              type="number"
-              placeholder="Max"
-              value={maxPrice}
-              onChange={(e) => setMaxPrice(e.target.value)}
-              className="input input-bordered input-sm w-full"
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <span className="block text-xs text-base-content/60">
+                Minimum
+              </span>
+              <label className="input input-bordered input-sm flex w-full items-center gap-1.5 bg-base-100">
+                <span className="text-xs font-medium text-base-content/50">
+                  Rp
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  placeholder="0"
+                  value={minPrice}
+                  onChange={(e) => setMinPrice(e.target.value)}
+                  className="w-full min-w-0 grow"
+                />
+              </label>
+            </div>
+            <div className="space-y-1">
+              <span className="block text-xs text-base-content/60">
+                Maksimum
+              </span>
+              <label className="input input-bordered input-sm flex w-full items-center gap-1.5 bg-base-100">
+                <span className="text-xs font-medium text-base-content/50">
+                  Rp
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  placeholder="∞"
+                  value={maxPrice}
+                  onChange={(e) => setMaxPrice(e.target.value)}
+                  className="w-full min-w-0 grow"
+                />
+              </label>
+            </div>
           </div>
         </div>
       </div>
@@ -182,7 +248,7 @@ export default function TokoPage() {
 
           <div className="flex flex-wrap items-center gap-3">
             <label className="input input-bordered flex flex-1 items-center gap-2 bg-base-100 sm:w-72">
-              <Search className="h-4 w-4 text-base-content/50" />
+              <Search className="h-4 w-4 shrink-0 text-base-content/50" />
               <input
                 type="text"
                 value={query}
@@ -190,6 +256,16 @@ export default function TokoPage() {
                 placeholder="Cari produk..."
                 className="grow"
               />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  aria-label="Hapus pencarian"
+                  className="btn btn-ghost btn-circle btn-xs text-base-content/50"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </label>
 
             <select
@@ -205,18 +281,97 @@ export default function TokoPage() {
             <button
               type="button"
               onClick={() => setMobileFilterOpen(true)}
-              className="btn btn-outline bg-base-100 lg:hidden"
+              className="btn btn-outline gap-2 bg-base-100 lg:hidden"
             >
               <SlidersHorizontal className="h-4 w-4" />
               Filter
+              {activeFilterCount > 0 && (
+                <span className="badge badge-primary badge-xs font-semibold">
+                  {activeFilterCount}
+                </span>
+              )}
             </button>
           </div>
         </div>
 
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-4">
-          <aside className="hidden lg:block">{FilterPanel}</aside>
+          <aside className="hidden lg:sticky lg:top-24 lg:block lg:self-start">
+            {FilterPanel}
+          </aside>
 
-          <div className="lg:col-span-3">
+          <div className="space-y-5 lg:col-span-3">
+            {hasAnyFilter && (
+              <div className="flex flex-wrap items-center gap-2 rounded-box border border-base-300 bg-base-100 px-4 py-3 shadow-2xs">
+                <span className="mr-1 text-xs font-medium text-base-content/60">
+                  Filter aktif:
+                </span>
+                {query.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery("")}
+                    className="badge badge-soft badge-primary gap-1.5 py-2.5 text-xs font-medium"
+                  >
+                    &ldquo;{query.trim()}&rdquo;
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+                {selectedCategories.map((id) => {
+                  const cat = categories.find((c) => c.id === id);
+                  if (!cat) return null;
+                  return (
+                    <button
+                      key={`cat-${id}`}
+                      type="button"
+                      onClick={() =>
+                        toggleId(selectedCategories, id, setSelectedCategories)
+                      }
+                      className="badge badge-soft badge-primary gap-1.5 py-2.5 text-xs font-medium capitalize"
+                    >
+                      {cat.name}
+                      <X className="h-3 w-3" />
+                    </button>
+                  );
+                })}
+                {selectedBrands.map((id) => {
+                  const brand = brands.find((b) => b.id === id);
+                  if (!brand) return null;
+                  return (
+                    <button
+                      key={`brand-${id}`}
+                      type="button"
+                      onClick={() =>
+                        toggleId(selectedBrands, id, setSelectedBrands)
+                      }
+                      className="badge badge-soft badge-secondary gap-1.5 py-2.5 text-xs font-medium capitalize"
+                    >
+                      {brand.name}
+                      <X className="h-3 w-3" />
+                    </button>
+                  );
+                })}
+                {(minPrice || maxPrice) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMinPrice("");
+                      setMaxPrice("");
+                    }}
+                    className="badge badge-soft badge-neutral gap-1.5 py-2.5 text-xs font-medium"
+                  >
+                    Rp {minPrice || "0"} – {maxPrice ? `Rp ${maxPrice}` : "∞"}
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="btn btn-ghost btn-xs ml-auto text-primary"
+                >
+                  Hapus semua
+                </button>
+              </div>
+            )}
+
             {loading ? (
               <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
                 {[1, 2, 3, 4, 5, 6].map((n) => (
@@ -253,19 +408,38 @@ export default function TokoPage() {
       </main>
 
       {mobileFilterOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/40 lg:hidden">
-          <div className="h-full w-80 overflow-y-auto bg-base-200 p-4">
-            <div className="mb-4 flex items-center justify-between">
-              <span className="font-bold">Filter Produk</span>
+        <div
+          onClick={() => setMobileFilterOpen(false)}
+          className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs lg:hidden"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex h-full w-full max-w-sm flex-col bg-base-200 shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-base-300 bg-base-100 px-6 py-4">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="h-4 w-4 text-primary" />
+                <span className="font-bold">Filter Produk</span>
+              </div>
               <button
                 type="button"
                 onClick={() => setMobileFilterOpen(false)}
+                aria-label="Tutup filter"
                 className="btn btn-ghost btn-square btn-sm"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            {FilterPanel}
+            <div className="flex-1 overflow-y-auto p-5">{FilterPanel}</div>
+            <div className="border-t border-base-300 bg-base-100 p-4">
+              <button
+                type="button"
+                onClick={() => setMobileFilterOpen(false)}
+                className="btn btn-primary w-full"
+              >
+                Lihat {products.length} Produk
+              </button>
+            </div>
           </div>
         </div>
       )}

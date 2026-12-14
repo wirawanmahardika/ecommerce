@@ -13,7 +13,7 @@ async function seed() {
     .values({
       fullname: "Admin TokoSedia",
       username: "admin",
-      email: "admin@tokosedia.com",
+      email: "wirawan@gmail.com",
       password: adminPass,
     })
     .onConflictDoNothing();
@@ -22,8 +22,8 @@ async function seed() {
     .insert(users)
     .values({
       fullname: "Wirawan Mahardika",
-      username: "dika123",
-      email: "wirawan@gmail.com",
+      username: "customer",
+      email: "customer@gmail.com",
       password: userPass,
       emailValidated: true,
     })
