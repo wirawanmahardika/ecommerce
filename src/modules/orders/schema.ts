@@ -108,9 +108,7 @@ export const orderStatusHistory = pgTable(
       .references(() => orders.id, { onDelete: "cascade" }),
     status: orderStatusEnum("status").notNull(),
     note: text("note"),
-    actorId: uuid("actor_id").references(() => users.id, {
-      onDelete: "set null",
-    }),
+    actorId: uuid("actor_id"),
     actorName: varchar("actor_name", { length: 120 }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },

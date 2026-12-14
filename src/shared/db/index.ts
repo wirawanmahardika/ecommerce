@@ -17,6 +17,15 @@ export const relations = defineRelations(schema, (r) => ({
       to: r.users.id,
     }),
   },
+  admins: {
+    sessions: r.many.adminSessions(),
+  },
+  adminSessions: {
+    admin: r.one.admins({
+      from: r.adminSessions.adminId,
+      to: r.admins.id,
+    }),
+  },
   userAddresses: {
     user: r.one.users({
       from: r.userAddresses.userId,
@@ -128,10 +137,6 @@ export const relations = defineRelations(schema, (r) => ({
     order: r.one.orders({
       from: r.orderStatusHistory.orderId,
       to: r.orders.id,
-    }),
-    actor: r.one.users({
-      from: r.orderStatusHistory.actorId,
-      to: r.users.id,
     }),
   },
 }));

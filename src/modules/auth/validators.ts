@@ -29,7 +29,3 @@ export const updateProfileSchema = z.object({
   email: z.string().email(),
   avatarUrl: z.string().nullable().optional(),
 });
-
-export const updateCustomerRoleSchema = z.object({
-  role: z.enum(["user", "admin"], { message: "Role tidak valid" }),
-});

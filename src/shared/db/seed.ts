@@ -1,5 +1,5 @@
 import { db } from "./index";
-import { brands, categories, products, users } from "./schema";
+import { admins, brands, categories, products, users } from "./schema";
 import { slugify } from "../lib/utils";
 
 async function seed() {
@@ -9,14 +9,12 @@ async function seed() {
   const userPass = await Bun.password.hash("wirawan123");
 
   await db
-    .insert(users)
+    .insert(admins)
     .values({
       fullname: "Admin TokoSedia",
       username: "admin",
       email: "admin@tokosedia.com",
       password: adminPass,
-      role: "admin",
-      emailValidated: true,
     })
     .onConflictDoNothing();
 
@@ -27,7 +25,6 @@ async function seed() {
       username: "dika123",
       email: "wirawan@gmail.com",
       password: userPass,
-      role: "user",
       emailValidated: true,
     })
     .onConflictDoNothing();

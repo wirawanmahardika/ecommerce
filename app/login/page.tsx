@@ -24,8 +24,6 @@ export default function LoginPage() {
       const json = await res.json();
       if (!res.ok) {
         setErrorMsg(json.message ?? "Login gagal");
-      } else if (json.data?.role === "admin") {
-        router.push("/admin");
       } else {
         router.push("/");
       }

@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { requireAuth } from "@/src/modules/auth";
+import { requireAdmin, requireAuth } from "@/src/modules/auth";
 import {
   checkoutSchema,
   createOrder,
@@ -16,13 +16,13 @@ import {
 } from "@/src/shared/lib/response";
 
 export async function GET(req: NextRequest) {
-  const auth = await requireAuth();
+  const sp = req.nextUrl.searchParams;
+  const isAdminScope = sp.get("scope") === "all";
+  const auth = isAdminScope ? await requireAdmin() : await requireAuth();
   if (auth.error) return auth.error;
 
   try {
-    const sp = req.nextUrl.searchParams;
     const pagination = parsePagination(sp, 20, 100);
-    const isAdminScope = sp.get("scope") === "all" && auth.user.role === "admin";
     const statusParam = sp.get("status");
     const parsedStatus = statusParam
       ? orderStatusSchema.safeParse(statusParam)

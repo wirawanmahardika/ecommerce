@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  LayoutDashboard,
   LogOut,
   Menu,
   ShoppingCart,
@@ -16,7 +15,6 @@ interface NavUser {
   id: string;
   username: string;
   fullname: string;
-  role: "user" | "admin";
   avatarUrl?: string | null;
   balance?: number;
 }
@@ -106,17 +104,6 @@ export default function Navbar({
                 </li>
               );
             })}
-            {user?.role === "admin" && (
-              <li>
-                <Link
-                  href="/admin"
-                  className="bg-neutral font-medium text-neutral-content hover:bg-neutral/90"
-                >
-                  <LayoutDashboard className="h-4 w-4" />
-                  Admin
-                </Link>
-              </li>
-            )}
           </ul>
         </div>
 
@@ -194,14 +181,6 @@ export default function Navbar({
                 </Link>
               </li>
             ))}
-            {user?.role === "admin" && (
-              <li>
-                <Link href="/admin" onClick={() => setMobileOpen(false)}>
-                  <LayoutDashboard className="h-4 w-4" />
-                  Admin Dashboard
-                </Link>
-              </li>
-            )}
           </ul>
           <div className="divider my-2" />
           {user ? (

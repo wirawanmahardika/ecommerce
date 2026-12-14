@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { requireAdmin, requireAuth } from "@/src/modules/auth";
+import { requireAdmin, requireAnyActor } from "@/src/modules/auth";
 import {
   deleteOrder,
   updateOrderStatus,
@@ -11,7 +11,7 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAuth();
+  const auth = await requireAnyActor();
   if (auth.error) return auth.error;
 
   try {

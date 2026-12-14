@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
     const sp = req.nextUrl.searchParams;
     const pagination = parsePagination(sp, 20, 100);
     const { items, meta } = await listCustomers(
-      { q: sp.get("q")?.trim(), role: sp.get("role") },
+      { q: sp.get("q")?.trim() },
       pagination
     );
     return okPaginated(items, meta);

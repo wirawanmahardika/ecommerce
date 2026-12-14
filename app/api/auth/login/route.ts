@@ -19,11 +19,7 @@ export async function POST(req: NextRequest) {
       parsed.data.password
     );
 
-    await setSessionCookie({
-      id: user.id,
-      username: user.username,
-      role: user.role,
-    });
+    await setSessionCookie({ id: user.id });
 
     return ok(user, "Berhasil login");
   } catch (err) {

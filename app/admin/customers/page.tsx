@@ -13,7 +13,6 @@ interface CustomerRow {
   fullname: string;
   username: string;
   email: string;
-  role: "user" | "admin";
 }
 
 export default function AdminCustomersPage() {
@@ -23,7 +22,6 @@ export default function AdminCustomersPage() {
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState("");
   const [query, setQuery] = useState("");
-  const [roleFilter, setRoleFilter] = useState("");
   const [loading, setLoading] = useState(true);
 
   const [pendingDelete, setPendingDelete] = useState<CustomerRow | null>(null);
@@ -35,7 +33,6 @@ export default function AdminCustomersPage() {
       limit: "15",
     });
     if (query) params.set("q", query);
-    if (roleFilter) params.set("role", roleFilter);
 
     fetch(`/api/admin/customers?${params.toString()}`)
       .then((r) => (r.ok ? r.json() : null))
@@ -45,26 +42,11 @@ export default function AdminCustomersPage() {
       })
       .catch(() => toast("Gagal memuat data customer", "error"))
       .finally(() => setLoading(false));
-  }, [page, query, roleFilter, toast]);
+  }, [page, query, toast]);
 
   useEffect(() => {
     load();
   }, [load]);
-
-  const handleToggleRole = async (customer: CustomerRow) => {
-    const nextRole = customer.role === "admin" ? "user" : "admin";
-    const res = await fetch(`/api/admin/customers/${customer.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ role: nextRole }),
-    });
-    if (res.ok) {
-      toast(`Role @${customer.username} diubah ke ${nextRole}`, "success");
-      load();
-    } else {
-      toast("Gagal mengubah role", "error");
-    }
-  };
 
   const confirmDelete = async () => {
     if (!pendingDelete) return;
@@ -91,7 +73,7 @@ export default function AdminCustomersPage() {
       <div>
         <h1 className="text-2xl font-bold">Kelola Customer</h1>
         <p className="mt-1 text-sm text-base-content/60">
-          Lihat daftar pengguna dan kelola hak akses role customer.
+          Lihat dan kelola daftar akun customer terdaftar.
         </p>
       </div>
 
@@ -114,19 +96,6 @@ export default function AdminCustomersPage() {
           />
         </label>
 
-        <select
-          value={roleFilter}
-          onChange={(e) => {
-            setRoleFilter(e.target.value);
-            setPage(1);
-          }}
-          className="select select-bordered select-sm bg-base-100 sm:w-40"
-        >
-          <option value="">Semua Role</option>
-          <option value="user">User</option>
-          <option value="admin">Admin</option>
-        </select>
-
         <button type="submit" className="btn btn-outline btn-sm border-base-300">
           Cari
         </button>
@@ -139,7 +108,6 @@ export default function AdminCustomersPage() {
               <tr>
                 <th>Nama</th>
                 <th>Email</th>
-                <th>Role</th>
                 <th className="text-right">Aksi</th>
               </tr>
             </thead>
@@ -151,18 +119,6 @@ export default function AdminCustomersPage() {
                     <p className="text-xs text-base-content/60">@{c.username}</p>
                   </td>
                   <td className="text-base-content/70">{c.email}</td>
-                  <td>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleRole(c)}
-                      className={`badge badge-sm cursor-pointer font-semibold capitalize ${
-                        c.role === "admin" ? "badge-neutral" : "badge-ghost"
-                      }`}
-                      title="Klik untuk ubah role"
-                    >
-                      {c.role}
-                    </button>
-                  </td>
                   <td className="text-right">
                     <div className="inline-flex items-center gap-2">
                       <button
@@ -180,7 +136,7 @@ export default function AdminCustomersPage() {
               {!loading && customers.length === 0 && (
                 <tr>
                   <td
-                    colSpan={4}
+                    colSpan={3}
                     className="py-10 text-center text-base-content/50"
                   >
                     Tidak ada customer ditemukan.
@@ -189,7 +145,7 @@ export default function AdminCustomersPage() {
               )}
               {loading && (
                 <tr>
-                  <td colSpan={4} className="py-10 text-center">
+                  <td colSpan={3} className="py-10 text-center">
                     <span className="loading loading-spinner loading-md text-primary" />
                   </td>
                 </tr>

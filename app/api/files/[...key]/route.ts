@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/src/modules/auth";
+import { requireAnyActor } from "@/src/modules/auth";
 import { canUserAccessPaymentProof } from "@/src/modules/orders";
 import { fail } from "@/src/shared/lib/response";
 import {
@@ -38,7 +38,7 @@ export async function GET(
     const isPrivatePayment = folder === "payments";
 
     if (isPrivatePayment) {
-      const auth = await requireAuth();
+      const auth = await requireAnyActor();
       if (auth.error) return auth.error;
 
       if (auth.user.role !== "admin") {

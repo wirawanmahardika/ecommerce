@@ -16,11 +16,7 @@ export async function POST(req: NextRequest) {
 
     const createdUser = await registerUser(parsed.data);
 
-    await setSessionCookie({
-      id: createdUser.id,
-      username: createdUser.username,
-      role: createdUser.role,
-    });
+    await setSessionCookie({ id: createdUser.id });
 
     return ok(createdUser, "Berhasil mendaftar", 201);
   } catch (err) {

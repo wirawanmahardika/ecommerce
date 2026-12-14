@@ -45,16 +45,16 @@ export default function AdminLayoutShell({
   const router = useRouter();
 
   useEffect(() => {
-    fetch("/api/auth/me")
+    fetch("/api/admin/auth/me")
       .then((r) => r.json())
       .then((j) => {
-        if (!j.data || j.data.role !== "admin") {
-          router.push("/login");
+        if (!j.data) {
+          router.push("/admin-login");
           return;
         }
         setUsername(j.data.username);
       })
-      .catch(() => router.push("/login"));
+      .catch(() => router.push("/admin-login"));
   }, [router]);
 
   useEffect(() => {
@@ -83,8 +83,8 @@ export default function AdminLayoutShell({
   }, []);
 
   const handleLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
+    await fetch("/api/admin/auth/logout", { method: "POST" });
+    router.push("/admin-login");
   };
 
   const navGroups = [
