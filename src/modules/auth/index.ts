@@ -16,6 +16,8 @@ export {
 } from "./session";
 
 export {
+  assertUserWhatsAppVerified,
+  assertWhatsAppNumberAvailable,
   authenticateAdmin,
   authenticateUser,
   changeUserPassword,
@@ -26,6 +28,7 @@ export {
   getUserProfileById,
   getUserPublicProfilesMap,
   listCustomers,
+  markUserWhatsAppVerified,
   registerUser,
   requestEmailVerification,
   requestPasswordReset,

@@ -8,12 +8,17 @@ import {
   inArray,
   isNull,
   lt,
+  ne,
   or,
   SQL,
 } from "drizzle-orm";
 import { assertOwnedUploadUrl } from "@/src/modules/media";
 import { sendTransactionalEmail } from "@/src/modules/notifications";
-import { db } from "@/src/shared/db";
+import { db, type DbExecutor } from "@/src/shared/db";
+import {
+  isValidWhatsAppPhone,
+  normalizeWhatsAppPhone,
+} from "@/src/shared/lib/phone";
 import {
   AppError,
   buildPaginationMeta,
@@ -60,19 +65,30 @@ async function verifyPasswordConstantTime(
 }
 
 export async function authenticateUser(identifier: string, password: string) {
+  const trimmed = identifier.trim();
+  const normalizedWa = normalizeWhatsAppPhone(trimmed);
+  const looksLikePhone =
+    /^[+\d\s\-()]+$/.test(trimmed) && isValidWhatsAppPhone(normalizedWa);
+
   const [user] = await db
     .select()
     .from(users)
     .where(
-      or(
-        eq(users.username, identifier),
-        eq(users.email, identifier.toLowerCase())
-      )
+      looksLikePhone
+        ? or(
+            eq(users.username, trimmed),
+            eq(users.email, trimmed.toLowerCase()),
+            eq(users.whatsappNumber, normalizedWa)
+          )
+        : or(
+            eq(users.username, trimmed),
+            eq(users.email, trimmed.toLowerCase())
+          )
     )
     .limit(1);
 
   if (!(await verifyPasswordConstantTime(password, user?.password)) || !user) {
-    throw new AppError("Username/email atau password salah", 401);
+    throw new AppError("Username/email/WhatsApp atau password salah", 401);
   }
 
   return {
@@ -80,6 +96,8 @@ export async function authenticateUser(identifier: string, password: string) {
     username: user.username,
     fullname: user.fullname,
     email: user.email,
+    whatsappNumber: user.whatsappNumber,
+    whatsappVerified: user.whatsappVerified,
   };
 }
 
@@ -129,8 +147,28 @@ export async function registerUser(input: {
   fullname: string;
   username: string;
   email: string;
+  whatsappNumber: string;
   password: string;
 }) {
+  const normalizedWa = normalizeWhatsAppPhone(input.whatsappNumber);
+  const [waConflict] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(
+      and(
+        eq(users.whatsappNumber, normalizedWa),
+        eq(users.whatsappVerified, true)
+      )
+    )
+    .limit(1);
+
+  if (waConflict) {
+    throw new AppError(
+      "Nomor WhatsApp ini sudah terverifikasi pada akun lain",
+      409
+    );
+  }
+
   const hashPassword = await Bun.password.hash(input.password);
 
   const [createdUser] = await db
@@ -139,6 +177,8 @@ export async function registerUser(input: {
       fullname: input.fullname,
       username: input.username,
       email: input.email.trim().toLowerCase(),
+      whatsappNumber: normalizedWa,
+      whatsappVerified: false,
       password: hashPassword,
     })
     .returning({
@@ -147,6 +187,8 @@ export async function registerUser(input: {
       username: users.username,
       email: users.email,
       emailValidated: users.emailValidated,
+      whatsappNumber: users.whatsappNumber,
+      whatsappVerified: users.whatsappVerified,
     });
 
   return createdUser;
@@ -161,6 +203,8 @@ export async function getUserProfileById(userId: string) {
       username: users.username,
       avatarUrl: users.avatarUrl,
       emailValidated: users.emailValidated,
+      whatsappNumber: users.whatsappNumber,
+      whatsappVerified: users.whatsappVerified,
     })
     .from(users)
     .where(eq(users.id, userId))
@@ -169,12 +213,92 @@ export async function getUserProfileById(userId: string) {
   return row ?? null;
 }
 
+export async function assertWhatsAppNumberAvailable(
+  userId: string,
+  whatsappNumber: string,
+  executor: DbExecutor = db
+) {
+  const [conflict] = await executor
+    .select({ id: users.id })
+    .from(users)
+    .where(
+      and(
+        eq(users.whatsappNumber, whatsappNumber),
+        eq(users.whatsappVerified, true),
+        ne(users.id, userId)
+      )
+    )
+    .limit(1);
+
+  if (conflict) {
+    throw new AppError(
+      "Nomor WhatsApp ini sudah terverifikasi pada akun lain",
+      409
+    );
+  }
+}
+
+export async function markUserWhatsAppVerified(
+  userId: string,
+  whatsappNumber: string,
+  executor: DbExecutor = db
+) {
+  await assertWhatsAppNumberAvailable(userId, whatsappNumber, executor);
+
+  const [updated] = await executor
+    .update(users)
+    .set({
+      whatsappNumber,
+      whatsappVerified: true,
+      updatedAt: new Date(),
+    })
+    .where(eq(users.id, userId))
+    .returning({
+      id: users.id,
+      whatsappNumber: users.whatsappNumber,
+      whatsappVerified: users.whatsappVerified,
+    });
+
+  if (!updated) {
+    throw new AppError("Pengguna tidak ditemukan", 404);
+  }
+
+  return updated;
+}
+
+export async function assertUserWhatsAppVerified(
+  userId: string,
+  executor: DbExecutor = db
+) {
+  const [user] = await executor
+    .select({
+      id: users.id,
+      whatsappNumber: users.whatsappNumber,
+      whatsappVerified: users.whatsappVerified,
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
+  if (!user) {
+    throw new AppError("Pengguna tidak ditemukan", 404);
+  }
+
+  if (!user.whatsappNumber || !user.whatsappVerified) {
+    throw new AppError(
+      "Verifikasi nomor WhatsApp terlebih dahulu sebelum melakukan transaksi.",
+      403
+    );
+  }
+}
+
 export async function updateUserProfile(
   userId: string,
   input: {
     fullname: string;
     username: string;
     email: string;
+    whatsappNumber: string;
     avatarUrl?: string | null;
   }
 ) {
@@ -184,6 +308,8 @@ export async function updateUserProfile(
       email: users.email,
       avatarUrl: users.avatarUrl,
       emailValidated: users.emailValidated,
+      whatsappNumber: users.whatsappNumber,
+      whatsappVerified: users.whatsappVerified,
     })
     .from(users)
     .where(eq(users.id, userId))
@@ -195,6 +321,12 @@ export async function updateUserProfile(
 
   const normalizedEmail = input.email.trim().toLowerCase();
   const emailChanged = normalizedEmail !== existing.email.trim().toLowerCase();
+
+  const normalizedWa = normalizeWhatsAppPhone(input.whatsappNumber);
+  const waChanged = normalizedWa !== (existing.whatsappNumber ?? "");
+  if (waChanged) {
+    await assertWhatsAppNumberAvailable(userId, normalizedWa);
+  }
 
   const requestedAvatarUrl =
     input.avatarUrl === undefined
@@ -219,8 +351,10 @@ export async function updateUserProfile(
       fullname: input.fullname.trim(),
       username: input.username.trim(),
       email: normalizedEmail,
+      whatsappNumber: normalizedWa,
       avatarUrl: nextAvatarUrl,
       emailValidated: emailChanged ? false : existing.emailValidated,
+      whatsappVerified: waChanged ? false : existing.whatsappVerified,
       updatedAt: new Date(),
     })
     .where(eq(users.id, userId))
@@ -231,6 +365,8 @@ export async function updateUserProfile(
       email: users.email,
       avatarUrl: users.avatarUrl,
       emailValidated: users.emailValidated,
+      whatsappNumber: users.whatsappNumber,
+      whatsappVerified: users.whatsappVerified,
     });
 
   if (!updated) {
@@ -530,7 +666,8 @@ export async function listCustomers(
       or(
         ilike(users.fullname, pattern),
         ilike(users.username, pattern),
-        ilike(users.email, pattern)
+        ilike(users.email, pattern),
+        ilike(users.whatsappNumber, pattern)
       )!
     );
   }
@@ -547,6 +684,8 @@ export async function listCustomers(
         email: users.email,
         avatarUrl: users.avatarUrl,
         emailValidated: users.emailValidated,
+        whatsappNumber: users.whatsappNumber,
+        whatsappVerified: users.whatsappVerified,
         createdAt: users.createdAt,
       })
       .from(users)

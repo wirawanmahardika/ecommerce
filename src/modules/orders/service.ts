@@ -15,7 +15,10 @@ import {
   formatSavedAddress,
   getUserAddressForCheckout,
 } from "@/src/modules/addresses";
-import type { SessionUser } from "@/src/modules/auth";
+import {
+  assertUserWhatsAppVerified,
+  type SessionUser,
+} from "@/src/modules/auth";
 import { assertOwnedUploadUrl } from "@/src/modules/media";
 import { clearUserCart, getCartCheckoutItems } from "@/src/modules/cart";
 import {
@@ -482,6 +485,8 @@ export async function createOrder(
   }
 ) {
   return db.transaction(async (tx) => {
+    await assertUserWhatsAppVerified(userId, tx);
+
     let resolvedShippingAddress = input.shippingAddress?.trim() ?? "";
     let resolvedProvince = input.shippingProvince?.trim() || null;
 

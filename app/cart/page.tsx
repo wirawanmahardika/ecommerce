@@ -102,6 +102,7 @@ function CartPageContent({ preselectId }: { preselectId: number | null }) {
   const [voucherMsg, setVoucherMsg] = useState<string | null>(null);
   const [copiedAccount, setCopiedAccount] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [whatsappVerified, setWhatsappVerified] = useState(true);
   const [checkingOut, setCheckingOut] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const router = useRouter();
@@ -118,6 +119,7 @@ function CartPageContent({ preselectId }: { preselectId: number | null }) {
           router.push("/login");
           return;
         }
+        setWhatsappVerified(Boolean(meJson.data.whatsappVerified));
 
         if (cartRes.ok) {
           const cartJson = await cartRes.json();
@@ -1264,6 +1266,25 @@ function CartPageContent({ preselectId }: { preselectId: number | null }) {
                   </div>
                 </div>
 
+                {!whatsappVerified && (
+                  <div
+                    role="alert"
+                    className="alert alert-warning alert-soft mt-4 flex flex-col items-start gap-2.5 rounded-2xl text-xs font-semibold"
+                  >
+                    <span>
+                      Nomor WhatsApp Anda belum terverifikasi. Verifikasi
+                      WhatsApp melalui OTP terlebih dahulu untuk melanjutkan
+                      transaksi.
+                    </span>
+                    <Link
+                      href="/profile?tab=account"
+                      className="btn btn-warning btn-xs rounded-full font-bold"
+                    >
+                      Verifikasi WhatsApp Sekarang
+                    </Link>
+                  </div>
+                )}
+
                 {errorMsg && (
                   <div className="alert alert-error alert-soft mt-4 rounded-2xl text-xs font-semibold">
                     <span>{errorMsg}</span>
@@ -1273,7 +1294,10 @@ function CartPageContent({ preselectId }: { preselectId: number | null }) {
                 <button
                   type="button"
                   disabled={
-                    checkingOut || uploadingProof || selectedItems.length === 0
+                    checkingOut ||
+                    uploadingProof ||
+                    selectedItems.length === 0 ||
+                    !whatsappVerified
                   }
                   onClick={handleCheckout}
                   className="btn btn-primary mt-5 h-12 w-full rounded-2xl font-bold shadow-md shadow-primary/20"

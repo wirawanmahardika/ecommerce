@@ -1,9 +1,11 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { getAdminSessionUser } from "@/src/modules/auth";
 import AdminLayoutShell from "@/src/shared/layouts/AdminLayout";
 
 async function AdminAuthGuard({ children }: { children: React.ReactNode }) {
+  await connection();
   const admin = await getAdminSessionUser();
   if (!admin) {
     redirect("/admin-login");

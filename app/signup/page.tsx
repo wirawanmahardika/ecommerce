@@ -12,6 +12,7 @@ import {
   EyeOff,
   Lock,
   Mail,
+  MessageCircle,
   ShieldCheck,
   Sparkles,
   User,
@@ -24,6 +25,7 @@ export default function SignupPage() {
   const [fullname, setFullname] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
+  const [whatsappNumber, setWhatsappNumber] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -37,7 +39,13 @@ export default function SignupPage() {
       const res = await fetch("/api/auth/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fullname, username, email, password }),
+        body: JSON.stringify({
+          fullname,
+          username,
+          email,
+          whatsappNumber,
+          password,
+        }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -188,6 +196,26 @@ export default function SignupPage() {
                 </label>
               </fieldset>
             </div>
+
+            <fieldset className="fieldset">
+              <legend className="fieldset-legend text-xs font-bold">
+                Nomor WhatsApp
+              </legend>
+              <label className="input input-bordered flex h-11 w-full items-center gap-2.5 rounded-xl bg-base-200/45 focus-within:bg-base-100">
+                <MessageCircle className="h-4 w-4 shrink-0 text-base-content/45" />
+                <input
+                  type="tel"
+                  required
+                  value={whatsappNumber}
+                  onChange={(e) => setWhatsappNumber(e.target.value)}
+                  placeholder="081234567890 atau 6281234567890"
+                  className="w-full min-w-0 grow"
+                />
+              </label>
+              <p className="label text-[11px] text-base-content/55">
+                Digunakan untuk verifikasi OTP WhatsApp &amp; keamanan akun.
+              </p>
+            </fieldset>
 
             <fieldset className="fieldset">
               <legend className="fieldset-legend text-xs font-bold">

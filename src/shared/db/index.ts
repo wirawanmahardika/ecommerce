@@ -20,6 +20,7 @@ export const relations = defineRelations(schema, (r) => ({
     notifications: r.many.notifications(),
     orderReturns: r.many.orderReturns(),
     voucherRedemptions: r.many.voucherRedemptions(),
+    whatsappOtps: r.many.whatsappOtps(),
   },
   sessions: {
     user: r.one.users({
@@ -201,6 +202,12 @@ export const relations = defineRelations(schema, (r) => ({
     admin: r.one.admins({
       from: r.adminAuditLogs.adminId,
       to: r.admins.id,
+    }),
+  },
+  whatsappOtps: {
+    user: r.one.users({
+      from: r.whatsappOtps.userId,
+      to: r.users.id,
     }),
   },
 }));

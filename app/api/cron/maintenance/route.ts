@@ -6,6 +6,7 @@ import {
   expireOverdueOrders,
 } from "@/src/modules/orders";
 import { cleanupExpiredRateLimits } from "@/src/modules/rate-limit";
+import { cleanupExpiredWhatsAppOtps } from "@/src/modules/whatsapp";
 import { getServerEnv } from "@/src/shared/lib/env";
 import { fail, handleApiError, ok } from "@/src/shared/lib/response";
 
@@ -36,19 +37,26 @@ export async function POST(req: NextRequest) {
       return fail("Tidak memiliki izin menjalankan maintenance", 401);
     }
 
-    const [expiredOrders, autoCompletedOrders, rateLimitsDeleted, authCleanup] =
-      await Promise.all([
-        expireOverdueOrders(),
-        autoCompleteDeliveredOrders(),
-        cleanupExpiredRateLimits(),
-        cleanupExpiredSessionsAndTokens(),
-      ]);
+    const [
+      expiredOrders,
+      autoCompletedOrders,
+      rateLimitsDeleted,
+      authCleanup,
+      whatsappOtpsDeleted,
+    ] = await Promise.all([
+      expireOverdueOrders(),
+      autoCompleteDeliveredOrders(),
+      cleanupExpiredRateLimits(),
+      cleanupExpiredSessionsAndTokens(),
+      cleanupExpiredWhatsAppOtps(),
+    ]);
 
     return ok(
       {
         expiredOrdersCount: expiredOrders.expiredCount,
         autoCompletedOrdersCount: autoCompletedOrders.completedCount,
         rateLimitsDeleted,
+        whatsappOtpsDeleted,
         ...authCleanup,
       },
       "Maintenance terjadwal selesai"

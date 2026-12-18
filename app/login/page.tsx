@@ -38,6 +38,8 @@ export default function LoginPage() {
       const json = await res.json();
       if (!res.ok) {
         setErrorMsg(json.message ?? "Login gagal");
+      } else if (!json.data?.whatsappNumber) {
+        router.push("/profile?tab=account&complete_whatsapp=1");
       } else {
         router.push("/");
       }
@@ -133,7 +135,7 @@ export default function LoginPage() {
               Masuk ke Akun Anda
             </h1>
             <p className="mt-1.5 text-sm text-base-content/60">
-              Gunakan username atau alamat email terdaftar di{" "}
+              Gunakan username, alamat email, atau nomor WhatsApp terdaftar di{" "}
               <span className="font-semibold text-base-content">
                 {settings.storeName}
               </span>
@@ -149,7 +151,7 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <fieldset className="fieldset">
               <legend className="fieldset-legend text-xs font-bold">
-                Username atau Email
+                Username, Email, atau WhatsApp
               </legend>
               <label className="input input-bordered flex h-11.5 w-full items-center gap-2.5 rounded-xl bg-base-200/45 focus-within:bg-base-100">
                 <User className="h-4 w-4 shrink-0 text-base-content/45" />
@@ -158,7 +160,7 @@ export default function LoginPage() {
                   required
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="dika123 atau nama@email.com"
+                  placeholder="dika123, nama@email.com, atau 0812..."
                   className="w-full min-w-0 grow"
                 />
               </label>

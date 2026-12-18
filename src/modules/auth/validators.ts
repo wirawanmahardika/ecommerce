@@ -1,4 +1,19 @@
 import { z } from "zod";
+import {
+  isValidWhatsAppPhone,
+  normalizeWhatsAppPhone,
+} from "@/src/shared/lib/phone";
+
+const whatsappNumberSchema = z
+  .string()
+  .trim()
+  .min(9, "Nomor WhatsApp minimal 9 digit")
+  .max(20, "Nomor WhatsApp maksimal 20 karakter")
+  .transform(normalizeWhatsAppPhone)
+  .refine(
+    isValidWhatsAppPhone,
+    "Format nomor WhatsApp tidak valid (contoh: 081234567890 atau 6281234567890)"
+  );
 
 const strongPasswordSchema = z
   .string()
@@ -27,6 +42,7 @@ export const signupSchema = z.object({
     .trim()
     .email("Format email tidak valid")
     .max(255, "Email maksimal 255 karakter"),
+  whatsappNumber: whatsappNumberSchema,
   password: strongPasswordSchema,
 });
 
@@ -34,8 +50,8 @@ export const loginSchema = z.object({
   identifier: z
     .string()
     .trim()
-    .min(1, "Username atau email wajib diisi")
-    .max(255, "Username atau email maksimal 255 karakter"),
+    .min(1, "Username, email, atau nomor WhatsApp wajib diisi")
+    .max(255, "Identifier maksimal 255 karakter"),
   password: z
     .string()
     .min(1, "Password wajib diisi")
@@ -62,6 +78,7 @@ export const updateProfileSchema = z.object({
     .trim()
     .email("Format email tidak valid")
     .max(255, "Email maksimal 255 karakter"),
+  whatsappNumber: whatsappNumberSchema,
   avatarUrl: z
     .string()
     .trim()

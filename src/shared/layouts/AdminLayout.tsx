@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageCircle,
   Package,
   Settings,
   ShoppingBag,
@@ -36,6 +37,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/admin/brands": "Kelola Brand",
   "/admin/customers": "Kelola Pelanggan",
   "/admin/settings": "Pengaturan Toko",
+  "/admin/whatsapp": "Koneksi WhatsApp OTP",
 };
 
 export default function AdminLayoutShell({
@@ -117,6 +119,11 @@ export default function AdminLayoutShell({
       label: "Konfigurasi",
       items: [
         { href: "/admin/settings", label: "Pengaturan Toko", icon: Settings },
+        {
+          href: "/admin/whatsapp",
+          label: "WhatsApp OTP",
+          icon: MessageCircle,
+        },
       ],
     },
   ];

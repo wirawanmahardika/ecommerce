@@ -22,6 +22,8 @@ export const users = pgTable("users", {
   avatarUrl: text("avatar_url"),
   password: text("password").notNull(),
   emailValidated: boolean("email_validated").notNull().default(false),
+  whatsappNumber: varchar("whatsapp_number", { length: 20 }),
+  whatsappVerified: boolean("whatsapp_verified").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

@@ -17,6 +17,7 @@ import {
   KeyRound,
   Mail,
   MapPin,
+  MessageCircle,
   MessageSquarePlus,
   Package,
   Pencil,
@@ -56,6 +57,8 @@ interface UserProfile {
   email: string;
   avatarUrl?: string | null;
   emailValidated?: boolean;
+  whatsappNumber?: string | null;
+  whatsappVerified?: boolean;
   role?: string;
 }
 
@@ -205,7 +208,13 @@ const STATUS_LABELS: Record<string, { label: string; cls: string }> = {
   cancelled: { label: "Dibatalkan", cls: "badge-error" },
 };
 
-function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
+function ProfileMemberContent({
+  initialTab,
+  promptCompleteWhatsapp = false,
+}: {
+  initialTab: MemberTab;
+  promptCompleteWhatsapp?: boolean;
+}) {
   const { settings } = useStoreSettings();
   const [activeTab, setActiveTab] = useState<MemberTab>(initialTab);
   const [orderFilter, setOrderFilter] = useState<OrderFilter>("all");
@@ -251,11 +260,22 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
   const [sendingVerification, setSendingVerification] = useState(false);
   const [devVerifyUrl, setDevVerifyUrl] = useState<string | null>(null);
 
+  const [waOtpCode, setWaOtpCode] = useState("");
+  const [waOtpSentPhone, setWaOtpSentPhone] = useState<string | null>(null);
+  const [waSendingOtp, setWaSendingOtp] = useState(false);
+  const [waVerifyingOtp, setWaVerifyingOtp] = useState(false);
+  const [waCooldownSec, setWaCooldownSec] = useState(0);
+  const [waMsg, setWaMsg] = useState<{
+    tone: "success" | "error";
+    text: string;
+  } | null>(null);
+
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [profileForm, setProfileForm] = useState({
     fullname: "",
     username: "",
     email: "",
+    whatsappNumber: "",
     avatarUrl: "" as string | null,
   });
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -333,6 +353,14 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
     }, 60_000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (waCooldownSec <= 0) return;
+    const timer = setInterval(() => {
+      setWaCooldownSec((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [waCooldownSec]);
 
   const handleUploadPaymentProof = async (orderId: number, file: File) => {
     setMsg(null);
@@ -511,6 +539,88 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
     }
   };
 
+  const handleSendWhatsAppOtp = async () => {
+    const targetPhone = user?.whatsappNumber?.trim();
+    if (!targetPhone) {
+      openEditProfileModal();
+      return;
+    }
+    setWaSendingOtp(true);
+    setWaMsg(null);
+    try {
+      const res = await fetch("/api/auth/whatsapp/send-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phoneNumber: targetPhone }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setWaMsg({
+          tone: "error",
+          text: json.message ?? "Gagal mengirim kode OTP WhatsApp",
+        });
+        return;
+      }
+      const normalized = json.data?.phoneNumber ?? targetPhone;
+      setWaOtpSentPhone(normalized);
+      setWaOtpCode("");
+      setWaCooldownSec(60);
+      setWaMsg({
+        tone: "success",
+        text:
+          json.message ??
+          "Kode OTP 6 digit berhasil dikirim ke WhatsApp Anda.",
+      });
+    } catch {
+      setWaMsg({
+        tone: "error",
+        text: "Terjadi kesalahan jaringan saat mengirim OTP WhatsApp",
+      });
+    } finally {
+      setWaSendingOtp(false);
+    }
+  };
+
+  const handleVerifyWhatsAppOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetPhone = waOtpSentPhone || user?.whatsappNumber?.trim();
+    if (!targetPhone || !waOtpCode.trim()) return;
+    setWaVerifyingOtp(true);
+    setWaMsg(null);
+    try {
+      const res = await fetch("/api/auth/whatsapp/verify-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          phoneNumber: targetPhone,
+          code: waOtpCode.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setWaMsg({
+          tone: "error",
+          text: json.message ?? "Gagal memverifikasi kode OTP",
+        });
+        return;
+      }
+      setWaMsg({
+        tone: "success",
+        text: "Nomor WhatsApp Anda berhasil diverifikasi!",
+      });
+      setWaOtpSentPhone(null);
+      setWaOtpCode("");
+      loadProfile();
+    } catch {
+      setWaMsg({
+        tone: "error",
+        text: "Terjadi kesalahan jaringan saat memverifikasi OTP",
+      });
+    } finally {
+      setWaVerifyingOtp(false);
+    }
+  };
+
   const handleCopyResi = (resi: string) => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       navigator.clipboard.writeText(resi).catch(() => {});
@@ -526,6 +636,7 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
       fullname: user.fullname,
       username: user.username,
       email: user.email,
+      whatsappNumber: user.whatsappNumber ?? "",
       avatarUrl: user.avatarUrl ?? null,
     });
     setProfileModalOpen(true);
@@ -567,6 +678,7 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
           fullname: profileForm.fullname,
           username: profileForm.username,
           email: profileForm.email,
+          whatsappNumber: profileForm.whatsappNumber,
           avatarUrl: profileForm.avatarUrl || null,
         }),
       });
@@ -576,6 +688,9 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
         return;
       }
       setUser(json.data);
+      setWaOtpSentPhone(null);
+      setWaOtpCode("");
+      setWaMsg(null);
       setMsg("Profil berhasil diperbarui");
       setProfileModalOpen(false);
     } finally {
@@ -2005,7 +2120,30 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  {(!user.whatsappNumber || promptCompleteWhatsapp) &&
+                    !user.whatsappNumber && (
+                      <div
+                        role="alert"
+                        className="alert alert-warning alert-soft mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl text-xs font-semibold"
+                      >
+                        <div className="flex items-center gap-2">
+                          <AlertCircle className="h-4 w-4 shrink-0" />
+                          <span>
+                            Nomor WhatsApp Anda belum diisi. Lengkapi nomor
+                            WhatsApp untuk keamanan akun dan verifikasi OTP.
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={openEditProfileModal}
+                          className="btn btn-warning btn-xs rounded-full font-bold"
+                        >
+                          Tambah WhatsApp
+                        </button>
+                      </div>
+                    )}
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <div className="rounded-2xl bg-base-200/60 p-4">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-base-content/50">
                         Nama Lengkap
@@ -2068,7 +2206,120 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
                         </div>
                       )}
                     </div>
+                    <div className="rounded-2xl bg-base-200/60 p-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-base-content/50">
+                          Nomor WhatsApp
+                        </span>
+                        <span
+                          className={`badge badge-xs font-bold ${
+                            user.whatsappVerified
+                              ? "badge-soft badge-success"
+                              : "badge-soft badge-warning"
+                          }`}
+                        >
+                          {user.whatsappVerified
+                            ? "Terverifikasi"
+                            : "Belum Verifikasi"}
+                        </span>
+                      </div>
+                      <p className="mt-1 flex items-center gap-1.5 truncate text-sm font-extrabold">
+                        <MessageCircle className="h-3.5 w-3.5 shrink-0 text-success" />
+                        <span className="truncate">
+                          {user.whatsappNumber
+                            ? `+${user.whatsappNumber}`
+                            : "Belum diisi"}
+                        </span>
+                      </p>
+                      {!user.whatsappVerified && (
+                        <div className="mt-2.5">
+                          {user.whatsappNumber ? (
+                            <button
+                              type="button"
+                              disabled={waSendingOtp || waCooldownSec > 0}
+                              onClick={handleSendWhatsAppOtp}
+                              className="btn btn-outline btn-success btn-xs rounded-full font-bold"
+                            >
+                              {waSendingOtp
+                                ? "Mengirim OTP..."
+                                : waCooldownSec > 0
+                                  ? `Kirim Ulang (${waCooldownSec}d)`
+                                  : waOtpSentPhone
+                                    ? "Kirim Ulang OTP"
+                                    : "Verifikasi WhatsApp"}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={openEditProfileModal}
+                              className="btn btn-outline btn-warning btn-xs rounded-full font-bold"
+                            >
+                              Tambah WhatsApp
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
+
+                  {(waMsg || waOtpSentPhone) && (
+                    <div className="mt-4 space-y-3">
+                      {waMsg && (
+                        <div
+                          className={`alert alert-soft rounded-2xl text-xs font-semibold ${
+                            waMsg.tone === "success"
+                              ? "alert-success"
+                              : "alert-error"
+                          }`}
+                        >
+                          <span>{waMsg.text}</span>
+                        </div>
+                      )}
+
+                      {waOtpSentPhone && !user.whatsappVerified && (
+                        <form
+                          onSubmit={handleVerifyWhatsAppOtp}
+                          className="rounded-2xl border border-success/30 bg-success/5 p-4"
+                        >
+                          <p className="mb-3 text-xs font-semibold text-base-content/80">
+                            Masukkan 6 digit kode OTP yang dikirim ke WhatsApp{" "}
+                            <span className="font-mono font-bold">
+                              +{waOtpSentPhone}
+                            </span>
+                            :
+                          </p>
+                          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              pattern="\d{6}"
+                              maxLength={6}
+                              required
+                              value={waOtpCode}
+                              onChange={(e) =>
+                                setWaOtpCode(
+                                  e.target.value.replace(/\D/g, "").slice(0, 6)
+                                )
+                              }
+                              placeholder="6 digit kode OTP"
+                              className="input input-bordered input-sm w-full max-w-xs rounded-xl font-mono text-base tracking-[0.3em]"
+                            />
+                            <button
+                              type="submit"
+                              disabled={
+                                waVerifyingOtp || waOtpCode.length !== 6
+                              }
+                              className="btn btn-success btn-sm rounded-full px-5 font-bold"
+                            >
+                              {waVerifyingOtp
+                                ? "Memverifikasi..."
+                                : "Verifikasi OTP"}
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </div>
+                  )}
                 </section>
 
                 <section className="rounded-3xl border border-base-300/85 bg-base-100 p-6 shadow-xs sm:p-8">
@@ -2297,6 +2548,31 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
                   }
                   className="input input-bordered w-full rounded-xl"
                 />
+                <p className="label text-xs text-base-content/50">
+                  Mengubah email akan memerlukan verifikasi ulang.
+                </p>
+              </fieldset>
+
+              <fieldset className="fieldset">
+                <legend className="fieldset-legend text-xs font-bold">
+                  Nomor WhatsApp
+                </legend>
+                <input
+                  type="tel"
+                  required
+                  value={profileForm.whatsappNumber}
+                  onChange={(e) =>
+                    setProfileForm({
+                      ...profileForm,
+                      whatsappNumber: e.target.value,
+                    })
+                  }
+                  placeholder="081234567890 atau 6281234567890"
+                  className="input input-bordered w-full rounded-xl"
+                />
+                <p className="label text-xs text-base-content/50">
+                  Mengubah nomor WhatsApp akan memerlukan verifikasi OTP ulang.
+                </p>
               </fieldset>
 
               <div className="modal-action">
@@ -3052,12 +3328,19 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
 function ProfileTabBridge() {
   const searchParams = useSearchParams();
   const rawTab = searchParams.get("tab");
+  const promptCompleteWhatsapp = searchParams.get("complete_whatsapp") === "1";
   const initialTab: MemberTab =
     rawTab === "addresses" || rawTab === "account" || rawTab === "wishlist"
       ? rawTab
       : "orders";
 
-  return <ProfileMemberContent key={initialTab} initialTab={initialTab} />;
+  return (
+    <ProfileMemberContent
+      key={`${initialTab}-${promptCompleteWhatsapp ? "wa" : "std"}`}
+      initialTab={initialTab}
+      promptCompleteWhatsapp={promptCompleteWhatsapp}
+    />
+  );
 }
 
 export default function ProfilePage() {
