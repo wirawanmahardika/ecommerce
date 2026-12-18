@@ -4,18 +4,24 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  ArrowRight,
   Banknote,
   Building2,
+  Check,
+  ChevronRight,
+  Copy,
   CreditCard,
   ExternalLink,
+  ImagePlus,
+  Lock,
   MapPin,
   Minus,
+  Package,
   Plus,
   QrCode,
   ShoppingBag,
   TicketPercent,
   Trash2,
-  Upload,
   X,
 } from "lucide-react";
 import Navbar from "@/src/shared/layouts/Navbar";
@@ -78,6 +84,7 @@ export default function CartPage() {
   );
   const [applyingVoucher, setApplyingVoucher] = useState(false);
   const [voucherMsg, setVoucherMsg] = useState<string | null>(null);
+  const [copiedAccount, setCopiedAccount] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [checkingOut, setCheckingOut] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -109,7 +116,8 @@ export default function CartPage() {
             if (prev !== "manual" && addrList.some((a) => a.id === prev)) {
               return prev;
             }
-            const defaultAddr = addrList.find((a) => a.isDefault) ?? addrList[0];
+            const defaultAddr =
+              addrList.find((a) => a.isDefault) ?? addrList[0];
             return defaultAddr ? defaultAddr.id : "manual";
           });
         }
@@ -131,6 +139,12 @@ export default function CartPage() {
   const total = Math.max(0, subtotal - discountAmount) + shippingFee;
   const cartCount = items.reduce((sum, i) => sum + i.quantity, 0);
 
+  const notifyCartSync = () => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("tokosedia:cart-updated"));
+    }
+  };
+
   const updateQty = async (cartItemId: number, quantity: number) => {
     setErrorMsg(null);
     const res = await fetch("/api/cart", {
@@ -145,6 +159,7 @@ export default function CartPage() {
     }
     setAppliedVoucher(null);
     setVoucherMsg(null);
+    notifyCartSync();
     loadCart();
   };
 
@@ -152,7 +167,16 @@ export default function CartPage() {
     await fetch(`/api/cart?cartItemId=${cartItemId}`, { method: "DELETE" });
     setAppliedVoucher(null);
     setVoucherMsg(null);
+    notifyCartSync();
     loadCart();
+  };
+
+  const handleCopyAccount = (accountNumber: string) => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(accountNumber).catch(() => {});
+      setCopiedAccount(accountNumber);
+      setTimeout(() => setCopiedAccount(null), 1800);
+    }
   };
 
   const handleApplyVoucher = async () => {
@@ -235,391 +259,609 @@ export default function CartPage() {
         setErrorMsg(json.message ?? "Checkout gagal");
         return;
       }
-      router.push("/profile");
+      notifyCartSync();
+      router.push("/profile?tab=orders");
     } finally {
       setCheckingOut(false);
     }
   };
 
+  const paymentOptions: Array<{
+    id: PaymentMethod;
+    title: string;
+    subtitle: string;
+    icon: typeof Banknote;
+    tone: string;
+  }> = [
+    {
+      id: "cod",
+      title: "COD (Bayar di Tempat)",
+      subtitle: "Bayar tunai langsung ke kurir saat paket tiba",
+      icon: Banknote,
+      tone: "text-success bg-success/12",
+    },
+    {
+      id: "transfer",
+      title: "Transfer Bank",
+      subtitle: "Transfer manual ke rekening resmi toko",
+      icon: Building2,
+      tone: "text-info bg-info/12",
+    },
+    {
+      id: "qris",
+      title: "QRIS Instan",
+      subtitle: "Scan via m-banking atau e-wallet pilihanmu",
+      icon: QrCode,
+      tone: "text-primary bg-primary/12",
+    },
+  ];
+
   return (
     <div className="flex min-h-screen flex-col bg-base-200">
       <Navbar cartCountOverride={cartCount} />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
-        <h1 className="mb-8 text-2xl font-bold sm:text-3xl">
-          Keranjang Belanja
-        </h1>
+      {/* Header Banner */}
+      <div className="border-b border-base-300/80 bg-base-100">
+        <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+          <nav className="mb-2 flex items-center gap-1.5 text-xs font-medium text-base-content/55">
+            <Link href="/" className="hover:text-primary">
+              Beranda
+            </Link>
+            <ChevronRight className="h-3.5 w-3.5" />
+            <Link href="/toko" className="hover:text-primary">
+              Katalog
+            </Link>
+            <ChevronRight className="h-3.5 w-3.5" />
+            <span className="font-semibold text-base-content">
+              Keranjang &amp; Checkout
+            </span>
+          </nav>
 
-        {loading ? (
-          <div className="skeleton h-64 w-full rounded-box" />
-        ) : items.length === 0 ? (
-          <div className="card card-border border-dashed bg-base-100 py-16 text-center">
-            <div className="card-body items-center">
-              <ShoppingBag className="mb-2 h-12 w-12 text-base-content/30" />
-              <p className="text-lg font-semibold">
-                Keranjang Anda masih kosong
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+                Keranjang &amp; Checkout
+              </h1>
+              <p className="mt-1 text-sm text-base-content/60">
+                Selesaikan pesanan Anda dalam satu halaman yang ringkas dan
+                aman.
               </p>
-              <p className="text-sm text-base-content/60">
-                Yuk temukan produk fashion favoritmu di katalog!
-              </p>
-              <Link href="/toko" className="btn btn-primary mt-4">
-                Belanja Sekarang
+            </div>
+            {items.length > 0 && (
+              <Link
+                href="/toko"
+                className="text-xs font-bold text-primary hover:underline"
+              >
+                + Tambah Produk Lainnya
               </Link>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
+        {loading ? (
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+            <div className="space-y-5 lg:col-span-8">
+              <div className="skeleton h-52 w-full rounded-3xl" />
+              <div className="skeleton h-48 w-full rounded-3xl" />
+            </div>
+            <div className="lg:col-span-4">
+              <div className="skeleton h-96 w-full rounded-3xl" />
             </div>
           </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
-            <div className="space-y-4 lg:col-span-2">
-              {items.map((item) => (
-                <div
-                  key={item.id}
-                  className="card card-border bg-base-100 shadow-sm"
-                >
-                  <div className="card-body flex-row items-center gap-4 p-4 sm:p-5">
-                    <Link href={`/toko/${item.slug || item.productId}`}>
-                      {item.imageUrl ? (
-                        <img
-                          src={item.imageUrl}
-                          alt={item.name}
-                          className="h-20 w-20 rounded-box bg-base-200 object-contain p-2 sm:h-24 sm:w-24"
-                        />
-                      ) : (
-                        <div className="flex h-20 w-20 items-center justify-center rounded-box bg-base-200 text-base-content/30 sm:h-24 sm:w-24">
-                          <ShoppingBag className="h-8 w-8" />
-                        </div>
-                      )}
-                    </Link>
-                    <div className="flex flex-1 flex-col gap-1">
-                      <Link
-                        href={`/toko/${item.slug || item.productId}`}
-                        className="font-semibold transition-colors hover:text-primary"
-                      >
-                        {item.name}
-                      </Link>
-                      {item.variantName && (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="badge badge-soft badge-primary badge-xs font-medium">
-                            {item.variantName}
-                          </span>
-                          {item.variantSku && (
-                            <span className="font-mono text-[11px] text-base-content/50">
-                              SKU: {item.variantSku}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                      <p className="text-sm font-bold text-primary">
-                        {formatCurrency(item.price)}
-                      </p>
-                      <p className="text-xs text-base-content/60">
-                        Stok tersedia: {item.stock}
-                      </p>
-                    </div>
-
-                    <div className="flex flex-col items-end gap-3">
-                      <div className="join border border-base-300">
-                        <button
-                          type="button"
-                          onClick={() => updateQty(item.id, item.quantity - 1)}
-                          className="btn btn-ghost btn-xs join-item px-2.5"
-                        >
-                          <Minus className="h-3.5 w-3.5" />
-                        </button>
-                        <span className="join-item flex w-8 items-center justify-center text-sm font-semibold">
-                          {item.quantity}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => updateQty(item.id, item.quantity + 1)}
-                          className="btn btn-ghost btn-xs join-item px-2.5"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => removeItem(item.id)}
-                        className="btn btn-ghost btn-xs text-error"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        Hapus
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
+        ) : items.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-base-300 bg-base-100 px-6 py-24 text-center">
+            <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-base-200 text-base-content/30">
+              <ShoppingBag className="h-9 w-9" />
             </div>
-
-            <div className="card card-border h-fit bg-base-100 shadow-sm">
-              <div className="card-body space-y-4 p-6">
-                <h2 className="card-title text-lg">Ringkasan Pesanan</h2>
-
-                {/* Voucher Input */}
-                <div className="space-y-2">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-base-content/70">
-                    <TicketPercent className="h-3.5 w-3.5 text-primary" />
-                    Kode Voucher
+            <h2 className="text-xl font-extrabold">
+              Tas belanja Anda masih kosong
+            </h2>
+            <p className="mt-1.5 max-w-md text-sm text-base-content/60">
+              Temukan koleksi pakaian, sneakers, dan aksesoris terbaru di
+              katalog resmi kami.
+            </p>
+            <Link
+              href="/toko"
+              className="btn btn-primary mt-6 rounded-full px-7 font-bold shadow-sm"
+            >
+              Jelajahi Katalog
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+            {/* Left Structured Checkout Flow */}
+            <div className="space-y-6 lg:col-span-8">
+              {/* STEP 1: Cart Items */}
+              <section className="overflow-hidden rounded-3xl border border-base-300/85 bg-base-100 shadow-xs">
+                <div className="flex items-center justify-between border-b border-base-200 px-6 py-4">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-neutral text-xs font-extrabold text-neutral-content">
+                      1
+                    </span>
+                    <div>
+                      <h2 className="text-base font-extrabold">
+                        Daftar Produk ({cartCount} item)
+                      </h2>
+                    </div>
                   </div>
-                  {appliedVoucher ? (
-                    <div className="flex items-center justify-between rounded-box border border-success/40 bg-success/10 px-3 py-2 text-xs">
-                      <div>
-                        <span className="font-mono font-bold text-success">
-                          {appliedVoucher.code}
+                  <span className="text-xs font-semibold text-base-content/55 tabular-nums">
+                    Subtotal: {formatCurrency(subtotal)}
+                  </span>
+                </div>
+
+                <div className="divide-y divide-base-200 px-6">
+                  {items.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex flex-col gap-4 py-5 sm:flex-row sm:items-center"
+                    >
+                      <div className="flex flex-1 items-center gap-4">
+                        <Link
+                          href={`/toko/${item.slug || item.productId}`}
+                          className="flex h-22 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-base-200 bg-base-200/70 p-2.5"
+                        >
+                          {item.imageUrl ? (
+                            <img
+                              src={item.imageUrl}
+                              alt={item.name}
+                              className="max-h-full max-w-full object-contain"
+                            />
+                          ) : (
+                            <Package className="h-8 w-8 text-base-content/25" />
+                          )}
+                        </Link>
+
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <Link
+                            href={`/toko/${item.slug || item.productId}`}
+                            className="line-clamp-1 text-base font-bold text-base-content transition hover:text-primary"
+                          >
+                            {item.name}
+                          </Link>
+
+                          {item.variantName && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
+                                {item.variantName}
+                              </span>
+                              {item.variantSku && (
+                                <span className="font-mono text-[11px] text-base-content/50">
+                                  {item.variantSku}
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
+                            <span className="font-semibold text-base-content/70 tabular-nums">
+                              {formatCurrency(item.price)} / item
+                            </span>
+                            <span className="text-base-content/30">&bull;</span>
+                            <span
+                              className={
+                                item.stock <= 5
+                                  ? "font-bold text-warning"
+                                  : "text-base-content/55"
+                              }
+                            >
+                              Stok: {item.stock}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-4 border-t border-base-200 pt-3 sm:flex-col sm:items-end sm:border-t-0 sm:pt-0">
+                        <span className="text-base font-extrabold text-base-content tabular-nums">
+                          {formatCurrency(item.price * item.quantity)}
                         </span>
-                        <p className="text-base-content/70">
-                          Hemat {formatCurrency(discountAmount)}
-                        </p>
+
+                        <div className="flex items-center gap-2">
+                          <div className="inline-flex items-center rounded-full border border-base-300 bg-base-200/60 p-0.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateQty(item.id, item.quantity - 1)
+                              }
+                              className="btn btn-ghost btn-circle btn-xs"
+                              aria-label="Kurangi jumlah"
+                            >
+                              <Minus className="h-3.5 w-3.5" />
+                            </button>
+                            <span className="min-w-8 text-center text-xs font-extrabold tabular-nums">
+                              {item.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={item.quantity >= item.stock}
+                              onClick={() =>
+                                updateQty(item.id, item.quantity + 1)
+                              }
+                              className="btn btn-ghost btn-circle btn-xs"
+                              aria-label="Tambah jumlah"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => removeItem(item.id)}
+                            aria-label="Hapus produk"
+                            title="Hapus dari keranjang"
+                            className="btn btn-ghost btn-circle btn-sm text-base-content/45 hover:bg-error/10 hover:text-error"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAppliedVoucher(null);
-                          setVoucherInput("");
-                          setVoucherMsg(null);
-                        }}
-                        className="btn btn-ghost btn-xs btn-square"
-                        aria-label="Hapus voucher"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
                     </div>
-                  ) : (
-                    <div className="join w-full">
-                      <input
-                        type="text"
-                        value={voucherInput}
-                        onChange={(e) =>
-                          setVoucherInput(e.target.value.toUpperCase())
-                        }
-                        placeholder="Masukkan kode promo"
-                        className="input input-bordered input-sm join-item w-full font-mono uppercase"
+                  ))}
+                </div>
+              </section>
+
+              {/* STEP 2: Shipping Address */}
+              <section className="overflow-hidden rounded-3xl border border-base-300/85 bg-base-100 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-base-200 px-6 py-4">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-neutral text-xs font-extrabold text-neutral-content">
+                      2
+                    </span>
+                    <div>
+                      <h2 className="text-base font-extrabold">
+                        Alamat Pengiriman
+                      </h2>
+                    </div>
+                  </div>
+                  <Link
+                    href="/profile?tab=addresses"
+                    className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline"
+                  >
+                    <MapPin className="h-3.5 w-3.5" />
+                    Kelola Buku Alamat
+                  </Link>
+                </div>
+
+                <div className="space-y-4 p-6">
+                  {addresses.length > 0 && (
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                      {addresses.map((addr) => {
+                        const selected = selectedAddressId === addr.id;
+                        return (
+                          <label
+                            key={addr.id}
+                            className={`relative flex cursor-pointer flex-col justify-between rounded-2xl border p-4 transition-all ${
+                              selected
+                                ? "border-primary bg-primary/6 ring-2 ring-primary/20"
+                                : "border-base-300 bg-base-100 hover:border-primary/45"
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name="shipping_address_choice"
+                              checked={selected}
+                              onChange={() => setSelectedAddressId(addr.id)}
+                              className="sr-only"
+                            />
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-sm font-extrabold">
+                                    {addr.label}
+                                  </span>
+                                  {addr.isDefault && (
+                                    <span className="badge badge-soft badge-primary badge-xs font-bold">
+                                      Utama
+                                    </span>
+                                  )}
+                                </div>
+                                {selected && (
+                                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-content">
+                                    <Check className="h-3 w-3" />
+                                  </span>
+                                )}
+                              </div>
+
+                              <p className="text-xs font-bold text-base-content/85">
+                                {addr.recipientName} &bull; {addr.phone}
+                              </p>
+                              <p className="text-xs leading-relaxed text-base-content/65">
+                                {formatAddressDisplay(addr)}
+                              </p>
+                            </div>
+
+                            {addr.mapsUrl && (
+                              <a
+                                href={addr.mapsUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                              >
+                                <MapPin className="h-3 w-3" />
+                                Titik Google Maps
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            )}
+                          </label>
+                        );
+                      })}
+
+                      <label
+                        className={`flex cursor-pointer items-center justify-between rounded-2xl border p-4 transition-all ${
+                          selectedAddressId === "manual"
+                            ? "border-primary bg-primary/6 ring-2 ring-primary/20"
+                            : "border-dashed border-base-300 bg-base-200/40 hover:border-primary/45"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="shipping_address_choice"
+                          checked={selectedAddressId === "manual"}
+                          onChange={() => setSelectedAddressId("manual")}
+                          className="sr-only"
+                        />
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-base-200 text-primary">
+                            <MapPin className="h-4.5 w-4.5" />
+                          </div>
+                          <div>
+                            <p className="text-sm font-bold">
+                              Alamat Pengiriman Lain
+                            </p>
+                            <p className="text-xs text-base-content/60">
+                              Ketik alamat tujuan secara manual
+                            </p>
+                          </div>
+                        </div>
+                        {selectedAddressId === "manual" && (
+                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-primary-content">
+                            <Check className="h-3 w-3" />
+                          </span>
+                        )}
+                      </label>
+                    </div>
+                  )}
+
+                  {selectedAddressId === "manual" && (
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-bold text-base-content/70">
+                        Detail Alamat Lengkap (Nama jalan, nomor rumah,
+                        kecamatan, kota, kode pos)
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={shippingAddress}
+                        onChange={(e) => setShippingAddress(e.target.value)}
+                        placeholder="Contoh: Jl. Merdeka No. 10, RT 02/RW 04, Kec. Menteng, Jakarta Pusat 10310"
+                        className="textarea textarea-bordered w-full rounded-2xl bg-base-200/40 text-sm focus:bg-base-100"
                       />
-                      <button
-                        type="button"
-                        disabled={applyingVoucher}
-                        onClick={handleApplyVoucher}
-                        className="btn btn-neutral btn-sm join-item shrink-0"
-                      >
-                        {applyingVoucher ? "..." : "Terapkan"}
-                      </button>
                     </div>
                   )}
-                  {voucherMsg && (
-                    <p className="text-xs text-error">{voucherMsg}</p>
-                  )}
                 </div>
+              </section>
 
-                <div className="space-y-2 text-sm">
-                  <div className="flex justify-between text-base-content/70">
-                    <span>Subtotal</span>
-                    <span>{formatCurrency(subtotal)}</span>
-                  </div>
-                  {discountAmount > 0 && (
-                    <div className="flex justify-between font-medium text-success">
-                      <span>Diskon ({appliedVoucher?.code})</span>
-                      <span>-{formatCurrency(discountAmount)}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between text-base-content/70">
-                    <span>Ongkos Kirim</span>
-                    <span>{formatCurrency(shippingFee)}</span>
-                  </div>
-                  <div className="divider my-1" />
-                  <div className="flex justify-between text-base font-bold">
-                    <span>Total</span>
-                    <span>{formatCurrency(total)}</span>
-                  </div>
-                </div>
-
-                {/* Payment Method Picker */}
-                <div className="space-y-2.5">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-base-content/70">
-                    <CreditCard className="h-3.5 w-3.5 text-primary" />
+              {/* STEP 3: Payment Method & Proof */}
+              <section className="overflow-hidden rounded-3xl border border-base-300/85 bg-base-100 shadow-xs">
+                <div className="flex items-center gap-3 border-b border-base-200 px-6 py-4">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-neutral text-xs font-extrabold text-neutral-content">
+                    3
+                  </span>
+                  <h2 className="text-base font-extrabold">
                     Metode Pembayaran
+                  </h2>
+                </div>
+
+                <div className="space-y-5 p-6">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    {paymentOptions.map((opt) => {
+                      const Icon = opt.icon;
+                      const active = paymentMethod === opt.id;
+                      return (
+                        <label
+                          key={opt.id}
+                          className={`relative flex cursor-pointer flex-col justify-between gap-3 rounded-2xl border p-4 transition-all ${
+                            active
+                              ? "border-primary bg-primary/6 ring-2 ring-primary/20"
+                              : "border-base-300 bg-base-100 hover:border-primary/45"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="payment_method"
+                            checked={active}
+                            onChange={() => setPaymentMethod(opt.id)}
+                            className="sr-only"
+                          />
+                          <div className="flex items-center justify-between">
+                            <div
+                              className={`flex h-10 w-10 items-center justify-center rounded-xl ${opt.tone}`}
+                            >
+                              <Icon className="h-5 w-5" />
+                            </div>
+                            {active && (
+                              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-content">
+                                <Check className="h-3 w-3" />
+                              </span>
+                            )}
+                          </div>
+                          <div>
+                            <p className="text-sm font-extrabold">
+                              {opt.title}
+                            </p>
+                            <p className="mt-0.5 text-xs leading-relaxed text-base-content/60">
+                              {opt.subtitle}
+                            </p>
+                          </div>
+                        </label>
+                      );
+                    })}
                   </div>
 
-                  <div className="space-y-2">
-                    <label
-                      className={`flex cursor-pointer items-start gap-2.5 rounded-box border p-3 text-xs transition ${
-                        paymentMethod === "cod"
-                          ? "border-primary bg-primary/5"
-                          : "border-base-300 hover:border-primary/40"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="payment_method"
-                        checked={paymentMethod === "cod"}
-                        onChange={() => setPaymentMethod("cod")}
-                        className="radio radio-primary radio-xs mt-0.5"
-                      />
-                      <div className="flex-1">
-                        <div className="flex items-center gap-1.5 font-bold">
-                          <Banknote className="h-3.5 w-3.5 text-success" />
-                          COD (Bayar di Tempat)
-                        </div>
-                        <p className="mt-0.5 text-base-content/60">
-                          Bayar tunai langsung ke kurir saat paket tiba.
-                        </p>
-                      </div>
-                    </label>
-
-                    <label
-                      className={`flex cursor-pointer items-start gap-2.5 rounded-box border p-3 text-xs transition ${
-                        paymentMethod === "transfer"
-                          ? "border-primary bg-primary/5"
-                          : "border-base-300 hover:border-primary/40"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="payment_method"
-                        checked={paymentMethod === "transfer"}
-                        onChange={() => setPaymentMethod("transfer")}
-                        className="radio radio-primary radio-xs mt-0.5"
-                      />
-                      <div className="flex-1">
-                        <div className="flex items-center gap-1.5 font-bold">
-                          <Building2 className="h-3.5 w-3.5 text-info" />
-                          Transfer Bank
-                        </div>
-                        <p className="mt-0.5 text-base-content/60">
-                          Transfer ke rekening toko &amp; unggah bukti bayar
-                          untuk validasi admin.
-                        </p>
-                      </div>
-                    </label>
-
-                    <label
-                      className={`flex cursor-pointer items-start gap-2.5 rounded-box border p-3 text-xs transition ${
-                        paymentMethod === "qris"
-                          ? "border-primary bg-primary/5"
-                          : "border-base-300 hover:border-primary/40"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="payment_method"
-                        checked={paymentMethod === "qris"}
-                        onChange={() => setPaymentMethod("qris")}
-                        className="radio radio-primary radio-xs mt-0.5"
-                      />
-                      <div className="flex-1">
-                        <div className="flex items-center gap-1.5 font-bold">
-                          <QrCode className="h-3.5 w-3.5 text-secondary" />
-                          QRIS
-                        </div>
-                        <p className="mt-0.5 text-base-content/60">
-                          Bayar via e-wallet / m-banking &amp; unggah bukti
-                          transaksi.
-                        </p>
-                      </div>
-                    </label>
-                  </div>
-
+                  {/* Transfer Instructions */}
                   {paymentMethod === "transfer" && (
-                    <div className="rounded-box border border-info/30 bg-info/10 p-3 text-xs space-y-1">
-                      <p className="font-bold text-info">
-                        Instruksi Transfer Bank
-                      </p>
+                    <div className="space-y-3 rounded-2xl border border-info/25 bg-info/6 p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold uppercase tracking-wider text-info">
+                          Rekening Tujuan Transfer
+                        </span>
+                        <span className="text-xs font-bold text-base-content tabular-nums">
+                          Nominal: {formatCurrency(total)}
+                        </span>
+                      </div>
+
                       {settings.bankAccounts.length > 0 ? (
-                        settings.bankAccounts.map((acc, idx) => (
-                          <p key={idx}>
-                            {acc.bankName}:{" "}
-                            <strong className="font-mono">
-                              {acc.accountNumber}
-                            </strong>{" "}
-                            a.n. {acc.accountHolder}
-                          </p>
-                        ))
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                          {settings.bankAccounts.map((acc, idx) => {
+                            const isCopied =
+                              copiedAccount === acc.accountNumber;
+                            return (
+                              <div
+                                key={idx}
+                                className="flex items-center justify-between gap-3 rounded-xl border border-base-300 bg-base-100 p-3.5 shadow-2xs"
+                              >
+                                <div className="min-w-0">
+                                  <span className="badge badge-soft badge-info badge-xs font-bold">
+                                    {acc.bankName}
+                                  </span>
+                                  <p className="mt-1 font-mono text-sm font-extrabold text-base-content">
+                                    {acc.accountNumber}
+                                  </p>
+                                  <p className="truncate text-xs text-base-content/60">
+                                    a.n. {acc.accountHolder}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleCopyAccount(acc.accountNumber)
+                                  }
+                                  className="btn btn-ghost btn-xs shrink-0 gap-1 rounded-lg border border-base-300"
+                                >
+                                  {isCopied ? (
+                                    <>
+                                      <Check className="h-3 w-3 text-success" />
+                                      Tersalin
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy className="h-3 w-3" />
+                                      Salin
+                                    </>
+                                  )}
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
                       ) : (
-                        <p className="text-base-content/70">
-                          Hubungi admin untuk informasi rekening tujuan.
+                        <p className="text-xs text-base-content/70">
+                          Silakan hubungi admin toko untuk konfirmasi nomor
+                          rekening tujuan.
                         </p>
                       )}
-                      <p className="text-base-content/70">
-                        Total transfer:{" "}
-                        <strong>{formatCurrency(total)}</strong>
-                      </p>
                     </div>
                   )}
 
+                  {/* QRIS Instructions */}
                   {paymentMethod === "qris" && (
-                    <div className="rounded-box border border-secondary/30 bg-secondary/10 p-3 text-xs space-y-2">
-                      <p className="font-bold text-secondary">
-                        Instruksi Pembayaran QRIS
-                      </p>
-                      <p>
-                        Merchant:{" "}
-                        <strong>
-                          {settings.qrisMerchantName || settings.storeName}
-                        </strong>
-                        {settings.qrisNmid ? ` (NMID: ${settings.qrisNmid})` : ""}
-                      </p>
-                      {settings.qrisImageUrl && (
-                        <div className="flex justify-center py-1">
+                    <div className="flex flex-col items-center gap-4 rounded-2xl border border-primary/25 bg-primary/6 p-5 sm:flex-row">
+                      {settings.qrisImageUrl ? (
+                        <div className="shrink-0 rounded-2xl border border-base-300 bg-white p-3 shadow-xs">
                           <img
                             src={settings.qrisImageUrl}
-                            alt="Barcode QRIS"
-                            className="h-44 w-44 rounded-box border border-base-300 bg-white object-contain p-2 shadow-xs"
+                            alt="Kode QRIS"
+                            className="h-40 w-40 object-contain"
                           />
                         </div>
+                      ) : (
+                        <div className="flex h-32 w-32 shrink-0 flex-col items-center justify-center rounded-2xl border border-dashed border-primary/40 bg-base-100 text-primary">
+                          <QrCode className="h-10 w-10" />
+                          <span className="mt-1 text-[10px] font-bold">
+                            QRIS Toko
+                          </span>
+                        </div>
                       )}
-                      <p className="text-base-content/70">
-                        Scan QRIS melalui aplikasi m-banking / e-wallet sebesar{" "}
-                        <strong>{formatCurrency(total)}</strong>, lalu unggah
-                        bukti bayar di bawah.
-                      </p>
+                      <div className="space-y-1.5 text-center sm:text-left">
+                        <span className="badge badge-soft badge-primary badge-xs font-bold">
+                          QRIS National Standard
+                        </span>
+                        <h3 className="text-base font-extrabold">
+                          {settings.qrisMerchantName || settings.storeName}
+                        </h3>
+                        {settings.qrisNmid && (
+                          <p className="font-mono text-xs text-base-content/60">
+                            NMID: {settings.qrisNmid}
+                          </p>
+                        )}
+                        <p className="text-xs leading-relaxed text-base-content/75">
+                          Pindai kode QR melalui aplikasi m-banking atau
+                          e-wallet Anda dengan nominal tepat{" "}
+                          <strong className="text-primary tabular-nums">
+                            {formatCurrency(total)}
+                          </strong>
+                          .
+                        </p>
+                      </div>
                     </div>
                   )}
 
+                  {/* Payment Proof Upload */}
                   {(paymentMethod === "transfer" ||
                     paymentMethod === "qris") && (
-                    <div className="space-y-2 rounded-box border border-dashed border-base-300 bg-base-200/50 p-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold">
-                          Upload Bukti Pembayaran
+                    <div className="space-y-2.5 rounded-2xl border border-dashed border-base-300 bg-base-200/50 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-base-content">
+                          Lampiran Bukti Pembayaran (Opsional saat ini)
                         </span>
-                        <span className="text-[11px] text-base-content/50">
-                          Bisa sekarang atau nanti di Profil
+                        <span className="text-[11px] text-base-content/55">
+                          Dapat diunggah sekarang atau menyusul di Pesanan Saya
                         </span>
                       </div>
 
                       {paymentProofUrl ? (
-                        <div className="flex items-center gap-3 rounded-box bg-base-100 p-2 border border-base-300">
+                        <div className="flex items-center gap-3.5 rounded-xl border border-base-300 bg-base-100 p-3">
                           <img
                             src={paymentProofUrl}
                             alt="Bukti pembayaran"
-                            className="h-14 w-14 rounded-box object-cover"
+                            className="h-16 w-16 rounded-xl border border-base-200 object-cover"
                           />
-                          <div className="flex-1 text-xs">
-                            <p className="font-semibold text-success">
-                              Bukti berhasil diunggah
+                          <div className="min-w-0 flex-1 text-xs">
+                            <p className="font-bold text-success">
+                              Bukti pembayaran siap dikirim
                             </p>
                             <a
                               href={paymentProofUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="link link-primary text-[11px]"
+                              className="mt-0.5 inline-flex items-center gap-1 font-semibold text-primary hover:underline"
                             >
-                              Lihat gambar
+                              Pratinjau gambar penuh
+                              <ExternalLink className="h-3 w-3" />
                             </a>
                           </div>
                           <button
                             type="button"
                             onClick={() => setPaymentProofUrl("")}
-                            className="btn btn-ghost btn-xs btn-square text-error"
-                            aria-label="Hapus bukti"
+                            className="btn btn-ghost btn-circle btn-sm text-error"
+                            aria-label="Hapus bukti bayar"
                           >
-                            <X className="h-3.5 w-3.5" />
+                            <X className="h-4 w-4" />
                           </button>
                         </div>
                       ) : (
-                        <label className="btn btn-outline btn-xs btn-block gap-1.5 border-base-300">
-                          <Upload className="h-3.5 w-3.5" />
-                          {uploadingProof
-                            ? "Mengunggah..."
-                            : "Pilih Gambar Bukti Bayar"}
+                        <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-base-300 bg-base-100 px-4 py-5 text-center transition hover:border-primary hover:bg-primary/4">
+                          <ImagePlus className="h-6 w-6 text-primary" />
+                          <span className="text-xs font-bold">
+                            {uploadingProof
+                              ? "Mengunggah bukti pembayaran..."
+                              : "Klik untuk memilih foto / tangkapan layar bukti bayar"}
+                          </span>
+                          <span className="text-[11px] text-base-content/50">
+                            Format JPG, PNG, atau WebP
+                          </span>
                           <input
                             type="file"
                             accept="image/*"
@@ -636,106 +878,132 @@ export default function CartPage() {
                     </div>
                   )}
                 </div>
+              </section>
+            </div>
 
-                {/* Shipping Address Picker */}
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-base-content/70">
-                      <MapPin className="h-3.5 w-3.5 text-primary" />
-                      Alamat Pengiriman
-                    </span>
-                    <Link
-                      href="/profile"
-                      className="link link-primary text-xs font-medium"
+            {/* Right Sticky Order Summary Receipt */}
+            <aside className="space-y-4 lg:sticky lg:top-24 lg:col-span-4">
+              {/* Promo Voucher Ticket Card */}
+              <div className="rounded-3xl border border-base-300/85 bg-base-100 p-5 shadow-xs">
+                <div className="mb-3 flex items-center gap-2 text-xs font-extrabold uppercase tracking-widest text-base-content/60">
+                  <TicketPercent className="h-4 w-4 text-primary" />
+                  <span>Voucher Promo</span>
+                </div>
+
+                {appliedVoucher ? (
+                  <div className="flex items-center justify-between gap-2 rounded-2xl border border-success/35 bg-success/10 px-3.5 py-3">
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono text-sm font-extrabold text-success">
+                          {appliedVoucher.code}
+                        </span>
+                        <span className="badge badge-success badge-xs font-bold">
+                          Aktif
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs font-semibold text-base-content/75 tabular-nums">
+                        Hemat {formatCurrency(discountAmount)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAppliedVoucher(null);
+                        setVoucherInput("");
+                        setVoucherMsg(null);
+                      }}
+                      className="btn btn-ghost btn-circle btn-xs"
+                      aria-label="Lepas voucher"
                     >
-                      Kelola Alamat
-                    </Link>
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={voucherInput}
+                      onChange={(e) =>
+                        setVoucherInput(e.target.value.toUpperCase())
+                      }
+                      placeholder="KODE PROMO"
+                      className="input input-bordered input-sm h-10 flex-1 rounded-xl font-mono text-xs font-bold uppercase"
+                    />
+                    <button
+                      type="button"
+                      disabled={applyingVoucher}
+                      onClick={handleApplyVoucher}
+                      className="btn btn-neutral btn-sm h-10 rounded-xl px-4 font-bold"
+                    >
+                      {applyingVoucher ? "..." : "Pakai"}
+                    </button>
+                  </div>
+                )}
+                {voucherMsg && (
+                  <p className="mt-2 text-xs font-medium text-error">
+                    {voucherMsg}
+                  </p>
+                )}
+              </div>
+
+              {/* Financial Receipt Card */}
+              <div className="rounded-3xl border border-base-300/85 bg-base-100 p-6 shadow-sm">
+                <h2 className="text-base font-extrabold">
+                  Ringkasan Pembayaran
+                </h2>
+
+                <div className="mt-4 space-y-2.5 text-sm">
+                  <div className="flex items-center justify-between text-base-content/70">
+                    <span>Subtotal ({cartCount} barang)</span>
+                    <span className="font-semibold tabular-nums">
+                      {formatCurrency(subtotal)}
+                    </span>
                   </div>
 
-                  {addresses.length > 0 && (
-                    <div className="space-y-2">
-                      {addresses.map((addr) => (
-                        <label
-                          key={addr.id}
-                          className={`flex cursor-pointer items-start gap-2.5 rounded-box border p-3 text-xs transition ${
-                            selectedAddressId === addr.id
-                              ? "border-primary bg-primary/5"
-                              : "border-base-300 hover:border-primary/40"
-                          }`}
-                        >
-                          <input
-                            type="radio"
-                            name="shipping_address_choice"
-                            checked={selectedAddressId === addr.id}
-                            onChange={() => setSelectedAddressId(addr.id)}
-                            className="radio radio-primary radio-xs mt-0.5"
-                          />
-                          <div className="flex-1 space-y-0.5">
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-bold">{addr.label}</span>
-                              {addr.isDefault && (
-                                <span className="badge badge-soft badge-primary badge-xs">
-                                  Utama
-                                </span>
-                              )}
-                            </div>
-                            <p className="font-medium">
-                              {addr.recipientName} ({addr.phone})
-                            </p>
-                            <p className="text-base-content/70">
-                              {formatAddressDisplay(addr)}
-                            </p>
-                            {addr.mapsUrl && (
-                              <a
-                                href={addr.mapsUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                                className="inline-flex items-center gap-1 pt-0.5 text-primary hover:underline"
-                              >
-                                <MapPin className="h-3 w-3" />
-                                Lihat di Google Maps
-                                <ExternalLink className="h-3 w-3" />
-                              </a>
-                            )}
-                          </div>
-                        </label>
-                      ))}
-
-                      <label
-                        className={`flex cursor-pointer items-center gap-2.5 rounded-box border p-2.5 text-xs transition ${
-                          selectedAddressId === "manual"
-                            ? "border-primary bg-primary/5"
-                            : "border-base-300 hover:border-primary/40"
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="shipping_address_choice"
-                          checked={selectedAddressId === "manual"}
-                          onChange={() => setSelectedAddressId("manual")}
-                          className="radio radio-primary radio-xs"
-                        />
-                        <span className="font-medium">
-                          Tulis alamat pengiriman lain
-                        </span>
-                      </label>
+                  {discountAmount > 0 && (
+                    <div className="flex items-center justify-between font-semibold text-success">
+                      <span>Diskon ({appliedVoucher?.code})</span>
+                      <span className="tabular-nums">
+                        &minus;{formatCurrency(discountAmount)}
+                      </span>
                     </div>
                   )}
 
-                  {selectedAddressId === "manual" && (
-                    <textarea
-                      rows={3}
-                      value={shippingAddress}
-                      onChange={(e) => setShippingAddress(e.target.value)}
-                      placeholder="Jl. Merdeka No. 10, Jakarta..."
-                      className="textarea textarea-bordered w-full text-sm"
-                    />
-                  )}
+                  <div className="flex items-center justify-between text-base-content/70">
+                    <span>Ongkos Kirim</span>
+                    <span className="font-semibold tabular-nums">
+                      {shippingFee === 0
+                        ? "Gratis"
+                        : formatCurrency(shippingFee)}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between text-base-content/70">
+                    <span>Metode Bayar</span>
+                    <span className="inline-flex items-center gap-1 text-xs font-bold uppercase text-base-content">
+                      <CreditCard className="h-3.5 w-3.5 text-primary" />
+                      {paymentMethod === "cod"
+                        ? "COD"
+                        : paymentMethod === "transfer"
+                          ? "Transfer Bank"
+                          : "QRIS"}
+                    </span>
+                  </div>
+
+                  <div className="my-2 border-t border-dashed border-base-300 pt-3">
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-sm font-extrabold">
+                        Total Tagihan
+                      </span>
+                      <span className="text-2xl font-extrabold tracking-tight text-primary tabular-nums">
+                        {formatCurrency(total)}
+                      </span>
+                    </div>
+                  </div>
                 </div>
 
                 {errorMsg && (
-                  <div className="alert alert-error alert-soft text-xs font-medium">
+                  <div className="alert alert-error alert-soft mt-4 rounded-2xl text-xs font-semibold">
                     <span>{errorMsg}</span>
                   </div>
                 )}
@@ -744,23 +1012,37 @@ export default function CartPage() {
                   type="button"
                   disabled={checkingOut || uploadingProof}
                   onClick={handleCheckout}
-                  className="btn btn-primary btn-block"
+                  className="btn btn-primary mt-5 h-12 w-full rounded-2xl font-bold shadow-md shadow-primary/20"
                 >
                   {checkingOut ? (
                     <>
                       <span className="loading loading-spinner loading-xs" />
-                      Memproses Checkout...
+                      Memproses Pesanan...
                     </>
                   ) : paymentMethod === "cod" ? (
-                    "Buat Pesanan (COD)"
+                    <>
+                      Buat Pesanan (COD)
+                      <ArrowRight className="h-4 w-4" />
+                    </>
                   ) : paymentProofUrl ? (
-                    "Buat Pesanan & Kirim Bukti"
+                    <>
+                      Buat Pesanan &amp; Kirim Bukti
+                      <ArrowRight className="h-4 w-4" />
+                    </>
                   ) : (
-                    "Buat Pesanan"
+                    <>
+                      Buat Pesanan Sekarang
+                      <ArrowRight className="h-4 w-4" />
+                    </>
                   )}
                 </button>
+
+                <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[11px] text-base-content/55">
+                  <Lock className="h-3 w-3 text-success" />
+                  <span>Stok &amp; kuota voucher dikunci secara atomik</span>
+                </p>
               </div>
-            </div>
+            </aside>
           </div>
         )}
       </main>

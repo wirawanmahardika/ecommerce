@@ -4,9 +4,12 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowRight,
+  ArrowUpRight,
   Clock,
   DollarSign,
   Package,
+  Plus,
   ShoppingBag,
   TrendingUp,
   Users,
@@ -43,13 +46,13 @@ interface StatsData {
   }>;
 }
 
-const STATUS_BAR_COLOR: Record<string, string> = {
-  pending: "progress-warning",
-  processing: "progress-info",
-  shipped: "progress-primary",
-  delivered: "progress-accent",
-  completed: "progress-success",
-  cancelled: "progress-error",
+const STATUS_BAR_FILL: Record<string, string> = {
+  pending: "bg-warning",
+  processing: "bg-info",
+  shipped: "bg-primary",
+  delivered: "bg-accent",
+  completed: "bg-success",
+  cancelled: "bg-error",
 };
 
 export default function AdminOverviewPage() {
@@ -70,30 +73,34 @@ export default function AdminOverviewPage() {
     {
       label: "Total Pendapatan",
       value: formatCurrency(stats?.revenue ?? 0),
-      sub: `Rata-rata ${formatCurrency(stats?.avgOrderValue ?? 0)} / order`,
+      sub: `Rata-rata ${formatCurrency(stats?.avgOrderValue ?? 0)} / pesanan`,
       icon: DollarSign,
-      color: "bg-success/10 text-success",
+      color: "bg-success/12 text-success",
+      href: "/admin/orders",
     },
     {
       label: "Total Pesanan",
       value: String(stats?.orders ?? 0),
-      sub: `${stats?.pendingOrders ?? 0} menunggu diproses`,
+      sub: `${stats?.pendingOrders ?? 0} menunggu tindak lanjut`,
       icon: ShoppingBag,
-      color: "bg-primary/10 text-primary",
+      color: "bg-primary/12 text-primary",
+      href: "/admin/orders",
     },
     {
-      label: "Total Produk",
+      label: "Katalog Produk",
       value: String(stats?.products ?? 0),
-      sub: `${stats?.lowStockCount ?? 0} stok menipis (<= 5)`,
+      sub: `${stats?.lowStockCount ?? 0} item stok menipis (<= 5)`,
       icon: Package,
       color: "bg-warning/15 text-warning",
+      href: "/admin/products",
     },
     {
-      label: "Total Customer",
+      label: "Pelanggan Terdaftar",
       value: String(stats?.customers ?? 0),
       sub: `${stats?.categories ?? 0} kategori • ${stats?.brands ?? 0} brand`,
       icon: Users,
-      color: "bg-info/10 text-info",
+      color: "bg-info/12 text-info",
+      href: "/admin/customers",
     },
   ];
 
@@ -101,6 +108,8 @@ export default function AdminOverviewPage() {
     ...(stats?.revenueByDay?.map((d) => d.revenue) ?? [0]),
     1
   );
+  const weeklyRevenueTotal =
+    stats?.revenueByDay?.reduce((sum, d) => sum + d.revenue, 0) ?? 0;
   const totalStatusCount = Math.max(
     stats?.ordersByStatus?.reduce((acc, s) => acc + s.count, 0) ?? 0,
     1
@@ -108,281 +117,356 @@ export default function AdminOverviewPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+      {/* Top Page Header */}
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <h1 className="text-2xl font-bold">Dashboard Overview</h1>
+          <span className="text-xs font-bold uppercase tracking-widest text-primary">
+            Analitik Real-Time
+          </span>
+          <h1 className="mt-0.5 text-2xl font-extrabold tracking-tight sm:text-3xl">
+            Ringkasan Performa Toko
+          </h1>
           <p className="mt-1 text-sm text-base-content/60">
-            Ringkasan performa toko, tren pendapatan, dan status operasional.
+            Pantau pendapatan harian, antrean pesanan, dan ketersediaan stok
+            katalog.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Link href="/admin/orders" className="btn btn-outline btn-sm border-base-300">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            href="/admin/orders"
+            className="btn btn-outline btn-sm h-10 rounded-xl border-base-300 bg-base-100 px-4 font-semibold"
+          >
             Kelola Pesanan
           </Link>
-          <Link href="/admin/products" className="btn btn-primary btn-sm">
-            + Tambah Produk
+          <Link
+            href="/admin/products"
+            className="btn btn-primary btn-sm h-10 rounded-xl px-4 font-bold shadow-xs"
+          >
+            <Plus className="h-4 w-4" />
+            Tambah Produk
           </Link>
         </div>
       </div>
 
-      {!loading && ((stats?.pendingOrders ?? 0) > 0 || (stats?.lowStockCount ?? 0) > 0) && (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {(stats?.pendingOrders ?? 0) > 0 && (
-            <Link
-              href="/admin/orders"
-              className="alert border border-warning/30 bg-warning/10 text-base-content transition hover:bg-warning/15"
-            >
-              <Clock className="h-5 w-5 text-warning" />
-              <div className="text-sm">
-                <span className="font-semibold">
-                  {stats?.pendingOrders} pesanan pending
-                </span>{" "}
-                menunggu konfirmasi & pemrosesan.
-              </div>
-            </Link>
-          )}
-          {(stats?.lowStockCount ?? 0) > 0 && (
-            <Link
-              href="/admin/products"
-              className="alert border border-error/30 bg-error/10 text-base-content transition hover:bg-error/15"
-            >
-              <AlertTriangle className="h-5 w-5 text-error" />
-              <div className="text-sm">
-                <span className="font-semibold">
-                  {stats?.lowStockCount} produk stok menipis
-                </span>{" "}
-                (&le; 5 unit tersisa). Segera restock.
-              </div>
-            </Link>
-          )}
-        </div>
-      )}
+      {/* Actionable Operational Alerts */}
+      {!loading &&
+        ((stats?.pendingOrders ?? 0) > 0 || (stats?.lowStockCount ?? 0) > 0) && (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {(stats?.pendingOrders ?? 0) > 0 && (
+              <Link
+                href="/admin/orders"
+                className="group flex items-center justify-between gap-3 rounded-2xl border border-warning/35 bg-warning/10 px-4 py-3.5 text-sm transition hover:bg-warning/15"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-warning/20 text-warning">
+                    <Clock className="h-4.5 w-4.5" />
+                  </div>
+                  <div>
+                    <span className="font-extrabold text-base-content">
+                      {stats?.pendingOrders} pesanan menunggu konfirmasi
+                    </span>
+                    <p className="text-xs text-base-content/65">
+                      Periksa bukti bayar dan proses pengiriman
+                    </p>
+                  </div>
+                </div>
+                <ArrowRight className="h-4 w-4 shrink-0 text-warning transition group-hover:translate-x-1" />
+              </Link>
+            )}
 
+            {(stats?.lowStockCount ?? 0) > 0 && (
+              <Link
+                href="/admin/products"
+                className="group flex items-center justify-between gap-3 rounded-2xl border border-error/35 bg-error/10 px-4 py-3.5 text-sm transition hover:bg-error/15"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-error/20 text-error">
+                    <AlertTriangle className="h-4.5 w-4.5" />
+                  </div>
+                  <div>
+                    <span className="font-extrabold text-base-content">
+                      {stats?.lowStockCount} produk stok menipis (&le; 5 unit)
+                    </span>
+                    <p className="text-xs text-base-content/65">
+                      Segera perbarui stok agar penjualan tidak terhenti
+                    </p>
+                  </div>
+                </div>
+                <ArrowRight className="h-4 w-4 shrink-0 text-error transition group-hover:translate-x-1" />
+              </Link>
+            )}
+          </div>
+        )}
+
+      {/* KPI Bento Grid */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((c) => {
           const Icon = c.icon;
           return (
-            <div
+            <Link
               key={c.label}
-              className="stats border border-base-300 bg-base-100 shadow-sm"
+              href={c.href}
+              className="group flex flex-col justify-between rounded-2xl border border-base-300/85 bg-base-100 p-5 shadow-2xs transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
             >
-              <div className="stat p-5">
-                <div className="stat-figure">
-                  <div
-                    className={`flex h-11 w-11 items-center justify-center rounded-box ${c.color}`}
-                  >
-                    <Icon className="h-5 w-5" />
-                  </div>
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-base-content/55">
+                  {c.label}
+                </span>
+                <div
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl ${c.color}`}
+                >
+                  <Icon className="h-5 w-5" />
                 </div>
-                <div className="stat-title text-xs font-medium">{c.label}</div>
-                <div className="stat-value text-2xl font-bold">
+              </div>
+
+              <div className="mt-4">
+                <div className="text-2xl font-extrabold tracking-tight text-base-content tabular-nums">
                   {loading ? (
-                    <span className="skeleton inline-block h-7 w-24" />
+                    <span className="skeleton inline-block h-8 w-28 rounded-lg" />
                   ) : (
                     c.value
                   )}
                 </div>
-                <div className="stat-desc mt-1 text-xs">{c.sub}</div>
+                <div className="mt-1 flex items-center justify-between text-xs text-base-content/60">
+                  <span>{c.sub}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 opacity-0 transition group-hover:opacity-100" />
+                </div>
               </div>
-            </div>
+            </Link>
           );
         })}
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="card card-border bg-base-100 shadow-sm lg:col-span-2">
-          <div className="card-body p-6">
-            <div className="mb-4 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <TrendingUp className="h-4 w-4 text-primary" />
-                <h2 className="card-title text-base">Pendapatan 7 Hari Terakhir</h2>
+      {/* Charts & Status Distribution */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="rounded-2xl border border-base-300/85 bg-base-100 p-6 shadow-2xs lg:col-span-8">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <TrendingUp className="h-4.5 w-4.5" />
               </div>
-              <span className="text-xs text-base-content/50">Harian</span>
+              <div>
+                <h2 className="text-base font-extrabold">
+                  Tren Pendapatan 7 Hari Terakhir
+                </h2>
+                <p className="text-xs text-base-content/55">
+                  Akumulasi 7 hari:{" "}
+                  <strong className="text-base-content tabular-nums">
+                    {formatCurrency(weeklyRevenueTotal)}
+                  </strong>
+                </p>
+              </div>
             </div>
+            <span className="badge badge-soft badge-primary badge-sm font-bold">
+              Harian
+            </span>
+          </div>
 
-            <div className="flex h-48 items-end gap-2 sm:gap-4">
-              {(stats?.revenueByDay ?? []).map((day) => {
-                const heightPct = Math.max(
-                  Math.round((day.revenue / maxDailyRevenue) * 100),
-                  day.revenue > 0 ? 8 : 2
-                );
-                const label = day.date.slice(5);
-                return (
+          <div className="flex h-52 items-end gap-2.5 rounded-2xl bg-base-200/50 px-4 pt-6 pb-3 sm:gap-4">
+            {(stats?.revenueByDay ?? []).map((day) => {
+              const heightPct = Math.max(
+                Math.round((day.revenue / maxDailyRevenue) * 100),
+                day.revenue > 0 ? 10 : 3
+              );
+              const label = day.date.slice(5);
+              return (
+                <div
+                  key={day.date}
+                  className="group flex flex-1 flex-col items-center gap-2"
+                >
                   <div
-                    key={day.date}
-                    className="group flex flex-1 flex-col items-center gap-2"
+                    className="tooltip tooltip-top flex h-36 w-full items-end justify-center"
+                    data-tip={`${day.date}: ${formatCurrency(day.revenue)} (${day.orders} pesanan)`}
                   >
                     <div
-                      className="tooltip tooltip-top flex h-36 w-full items-end justify-center"
-                      data-tip={`${day.date}: ${formatCurrency(day.revenue)} (${day.orders} order)`}
-                    >
-                      <div
-                        style={{ height: `${heightPct}%` }}
-                        className={`w-full max-w-10 rounded-t-md transition-all ${
-                          day.revenue > 0
-                            ? "bg-primary/85 group-hover:bg-primary"
-                            : "bg-base-300/60"
-                        }`}
-                      />
-                    </div>
-                    <span className="font-mono text-[11px] text-base-content/60">
-                      {label}
-                    </span>
+                      style={{ height: `${heightPct}%` }}
+                      className={`w-full max-w-11 rounded-t-xl transition-all duration-300 ${
+                        day.revenue > 0
+                          ? "bg-linear-to-t from-primary to-teal-500 shadow-xs group-hover:brightness-110"
+                          : "bg-base-300"
+                      }`}
+                    />
                   </div>
-                );
-              })}
-              {(!stats || stats.revenueByDay.length === 0) && (
-                <div className="flex h-full w-full items-center justify-center text-sm text-base-content/50">
-                  Memuat data grafik...
+                  <span className="font-mono text-[11px] font-semibold text-base-content/60">
+                    {label}
+                  </span>
                 </div>
-              )}
-            </div>
+              );
+            })}
+            {(!stats || stats.revenueByDay.length === 0) && (
+              <div className="flex h-full w-full items-center justify-center text-sm text-base-content/50">
+                Memuat grafik pendapatan...
+              </div>
+            )}
           </div>
         </div>
 
-        <div className="card card-border bg-base-100 shadow-sm">
-          <div className="card-body p-6">
-            <h2 className="card-title text-base">Distribusi Status Order</h2>
-            <div className="mt-3 space-y-3">
-              {(stats?.ordersByStatus ?? []).map((s) => {
-                const pct = Math.round((s.count / totalStatusCount) * 100);
-                return (
-                  <div key={s.status} className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <StatusBadge status={s.status} />
-                      <span className="font-semibold">
-                        {s.count} ({pct}%)
-                      </span>
-                    </div>
-                    <progress
-                      className={`progress w-full ${STATUS_BAR_COLOR[s.status] ?? ""}`}
-                      value={s.count}
-                      max={totalStatusCount}
+        <div className="rounded-2xl border border-base-300/85 bg-base-100 p-6 shadow-2xs lg:col-span-4">
+          <h2 className="text-base font-extrabold">
+            Distribusi Status Pesanan
+          </h2>
+          <p className="mt-0.5 text-xs text-base-content/55">
+            Komposisi status dari seluruh transaksi
+          </p>
+
+          <div className="mt-5 space-y-3.5">
+            {(stats?.ordersByStatus ?? []).map((s) => {
+              const pct = Math.round((s.count / totalStatusCount) * 100);
+              return (
+                <div key={s.status} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <StatusBadge status={s.status} />
+                    <span className="font-bold text-base-content/80 tabular-nums">
+                      {s.count} ({pct}%)
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-base-200">
+                    <div
+                      style={{ width: `${pct}%` }}
+                      className={`h-full rounded-full transition-all ${
+                        STATUS_BAR_FILL[s.status] ?? "bg-neutral"
+                      }`}
                     />
                   </div>
-                );
-              })}
-              {(!stats || stats.ordersByStatus.length === 0) && (
-                <p className="py-6 text-center text-sm text-base-content/50">
-                  Belum ada data pesanan.
-                </p>
-              )}
-            </div>
+                </div>
+              );
+            })}
+            {(!stats || stats.ordersByStatus.length === 0) && (
+              <p className="py-10 text-center text-sm text-base-content/50">
+                Belum ada data pesanan.
+              </p>
+            )}
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="card card-border bg-base-100 shadow-sm lg:col-span-2">
-          <div className="card-body p-6">
-            <div className="mb-2 flex items-center justify-between">
-              <h2 className="card-title text-base">Pesanan Terbaru</h2>
-              <Link
-                href="/admin/orders"
-                className="link link-primary text-xs font-semibold"
-              >
-                Kelola Semua &rarr;
-              </Link>
+      {/* Recent Orders Table & Low Stock Inventory */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="overflow-hidden rounded-2xl border border-base-300/85 bg-base-100 shadow-2xs lg:col-span-8">
+          <div className="flex items-center justify-between border-b border-base-200 px-6 py-4">
+            <div>
+              <h2 className="text-base font-extrabold">Pesanan Terbaru</h2>
+              <p className="text-xs text-base-content/55">
+                Transaksi terakhir yang masuk ke sistem
+              </p>
             </div>
+            <Link
+              href="/admin/orders"
+              className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline"
+            >
+              Kelola Semua
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
 
-            <div className="overflow-x-auto">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>ID</th>
-                    <th>Customer</th>
-                    <th>Tanggal</th>
-                    <th>Item</th>
-                    <th>Status</th>
-                    <th className="text-right">Total</th>
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead>
+                <tr className="bg-base-200/50 text-xs uppercase tracking-wider text-base-content/55">
+                  <th>Order</th>
+                  <th>Pelanggan</th>
+                  <th>Waktu</th>
+                  <th>Item</th>
+                  <th>Status</th>
+                  <th className="text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stats?.recentOrders?.map((o) => (
+                  <tr
+                    key={o.id}
+                    className="transition-colors hover:bg-base-200/50"
+                  >
+                    <td className="font-mono text-xs font-extrabold">
+                      #{o.id}
+                    </td>
+                    <td className="font-semibold">
+                      {o.user?.fullname ?? o.user?.username ?? "-"}
+                    </td>
+                    <td className="text-xs text-base-content/60">
+                      {formatDate(o.createdAt)}
+                    </td>
+                    <td className="text-xs font-semibold tabular-nums">
+                      {o.items.length} item
+                    </td>
+                    <td>
+                      <StatusBadge status={o.status} />
+                    </td>
+                    <td className="text-right font-extrabold tabular-nums">
+                      {formatCurrency(o.totalAmount)}
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {stats?.recentOrders?.map((o) => (
-                    <tr key={o.id} className="hover:bg-base-200/60">
-                      <td className="font-mono text-xs font-semibold">#{o.id}</td>
-                      <td className="font-medium">
-                        {o.user?.fullname ?? o.user?.username ?? "-"}
-                      </td>
-                      <td className="text-xs text-base-content/60">
-                        {formatDate(o.createdAt)}
-                      </td>
-                      <td>{o.items.length}</td>
-                      <td>
-                        <StatusBadge status={o.status} />
-                      </td>
-                      <td className="text-right font-semibold">
-                        {formatCurrency(o.totalAmount)}
-                      </td>
-                    </tr>
-                  ))}
-                  {(!stats || stats.recentOrders.length === 0) && (
-                    <tr>
-                      <td
-                        colSpan={6}
-                        className="py-8 text-center text-base-content/50"
-                      >
-                        Belum ada pesanan masuk.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+                ))}
+                {(!stats || stats.recentOrders.length === 0) && (
+                  <tr>
+                    <td
+                      colSpan={6}
+                      className="py-10 text-center text-sm text-base-content/50"
+                    >
+                      Belum ada pesanan masuk.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
 
-        <div className="card card-border bg-base-100 shadow-sm">
-          <div className="card-body p-6">
-            <div className="mb-2 flex items-center justify-between">
-              <h2 className="card-title text-base">Stok Menipis</h2>
-              <Link
-                href="/admin/products"
-                className="link link-primary text-xs font-semibold"
+        <div className="overflow-hidden rounded-2xl border border-base-300/85 bg-base-100 shadow-2xs lg:col-span-4">
+          <div className="flex items-center justify-between border-b border-base-200 px-6 py-4">
+            <div>
+              <h2 className="text-base font-extrabold">Pantauan Stok Menipis</h2>
+              <p className="text-xs text-base-content/55">
+                Produk dengan stok &le; 5 unit
+              </p>
+            </div>
+            <Link
+              href="/admin/products"
+              className="text-xs font-bold text-primary hover:underline"
+            >
+              Restock &rarr;
+            </Link>
+          </div>
+
+          <div className="divide-y divide-base-200 px-6">
+            {(stats?.lowStockProducts ?? []).map((p) => (
+              <div
+                key={p.id}
+                className="flex items-center justify-between gap-3 py-3.5"
               >
-                Lihat Produk &rarr;
-              </Link>
-            </div>
-            <div className="divide-y divide-base-200">
-              {(stats?.lowStockProducts ?? []).map((p) => (
-                <div
-                  key={p.id}
-                  className="flex items-center justify-between gap-3 py-2.5"
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    {p.imageUrl ? (
-                      <img
-                        src={p.imageUrl}
-                        alt={p.name}
-                        className="h-9 w-9 shrink-0 rounded-box bg-base-200 object-contain p-1"
-                      />
-                    ) : (
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-box bg-base-200 text-base-content/30">
-                        <Package className="h-4 w-4" />
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{p.name}</p>
-                      <p className="text-xs text-base-content/60">
-                        {formatCurrency(p.price)}
-                      </p>
+                <div className="flex min-w-0 items-center gap-3">
+                  {p.imageUrl ? (
+                    <img
+                      src={p.imageUrl}
+                      alt={p.name}
+                      className="h-10 w-10 shrink-0 rounded-xl border border-base-200 bg-base-200/70 object-contain p-1"
+                    />
+                  ) : (
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-base-200 text-base-content/30">
+                      <Package className="h-4.5 w-4.5" />
                     </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold">{p.name}</p>
+                    <p className="text-xs font-medium text-base-content/55 tabular-nums">
+                      {formatCurrency(p.price)}
+                    </p>
                   </div>
-                  <span
-                    className={`badge badge-sm shrink-0 font-semibold ${
-                      p.stock === 0 ? "badge-error" : "badge-warning badge-soft"
-                    }`}
-                  >
-                    {p.stock === 0 ? "Habis" : `${p.stock} left`}
-                  </span>
                 </div>
-              ))}
-              {(!stats || stats.lowStockProducts.length === 0) && (
-                <p className="py-8 text-center text-sm text-base-content/50">
-                  Semua stok produk aman.
-                </p>
-              )}
-            </div>
+                <span
+                  className={`badge badge-sm shrink-0 font-bold tabular-nums ${
+                    p.stock === 0 ? "badge-error" : "badge-soft badge-warning"
+                  }`}
+                >
+                  {p.stock === 0 ? "Habis" : `Sisa ${p.stock}`}
+                </span>
+              </div>
+            ))}
+            {(!stats || stats.lowStockProducts.length === 0) && (
+              <p className="py-10 text-center text-sm text-base-content/50">
+                Seluruh stok produk berada di batas aman.
+              </p>
+            )}
           </div>
         </div>
       </div>

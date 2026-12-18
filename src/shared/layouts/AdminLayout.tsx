@@ -5,7 +5,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
-  ArrowLeft,
+  ArrowUpRight,
+  ChevronRight,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -26,13 +27,13 @@ interface HealthState {
 }
 
 const PAGE_TITLES: Record<string, string> = {
-  "/admin": "Dashboard Overview",
+  "/admin": "Ringkasan Operasional",
   "/admin/orders": "Kelola Pesanan",
-  "/admin/vouchers": "Kelola Voucher",
-  "/admin/products": "Kelola Produk",
+  "/admin/vouchers": "Kelola Voucher Promo",
+  "/admin/products": "Kelola Katalog Produk",
   "/admin/categories": "Kelola Kategori",
   "/admin/brands": "Kelola Brand",
-  "/admin/customers": "Kelola Customer",
+  "/admin/customers": "Kelola Pelanggan",
   "/admin/settings": "Pengaturan Toko",
 };
 
@@ -93,37 +94,37 @@ export default function AdminLayoutShell({
 
   const navGroups = [
     {
-      label: "Utama",
-      items: [{ href: "/admin", label: "Overview", icon: LayoutDashboard }],
+      label: "Analitik",
+      items: [{ href: "/admin", label: "Ringkasan", icon: LayoutDashboard }],
     },
     {
       label: "Katalog",
       items: [
-        { href: "/admin/products", label: "Products", icon: Package },
-        { href: "/admin/categories", label: "Categories", icon: Tag },
+        { href: "/admin/products", label: "Produk", icon: Package },
+        { href: "/admin/categories", label: "Kategori", icon: Tag },
       ],
     },
     {
-      label: "Transaksi & Pengguna",
+      label: "Transaksi & Member",
       items: [
-        { href: "/admin/orders", label: "Orders", icon: ShoppingBag },
-        { href: "/admin/vouchers", label: "Vouchers", icon: TicketPercent },
-        { href: "/admin/customers", label: "Customers", icon: Users },
+        { href: "/admin/orders", label: "Pesanan", icon: ShoppingBag },
+        { href: "/admin/vouchers", label: "Voucher", icon: TicketPercent },
+        { href: "/admin/customers", label: "Pelanggan", icon: Users },
       ],
     },
     {
-      label: "Sistem",
+      label: "Konfigurasi",
       items: [
         { href: "/admin/settings", label: "Pengaturan Toko", icon: Settings },
       ],
     },
   ];
 
-  const currentTitle = PAGE_TITLES[pathname] ?? "Admin Panel";
+  const currentTitle = PAGE_TITLES[pathname] ?? "Konsol Admin";
 
   return (
     <ToastProvider>
-      <div className="drawer lg:drawer-open min-h-screen bg-base-200">
+      <div className="drawer min-h-screen bg-base-200 lg:drawer-open">
         <input
           id="admin-drawer"
           type="checkbox"
@@ -133,38 +134,38 @@ export default function AdminLayoutShell({
         />
 
         <div className="drawer-content flex flex-col overflow-x-hidden">
-          <header className="navbar sticky top-0 z-30 border-b border-base-300 bg-base-100 px-4 sm:px-6">
-            <div className="flex items-center gap-3 flex-1">
+          <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-base-300/85 bg-base-100/90 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+            <div className="flex items-center gap-3">
               <label
                 htmlFor="admin-drawer"
-                aria-label="open sidebar"
-                className="btn btn-ghost btn-square btn-sm lg:hidden"
+                aria-label="Buka menu samping"
+                className="btn btn-ghost btn-circle btn-sm lg:hidden"
               >
                 <Menu className="h-5 w-5" />
               </label>
-              <div className="flex items-center gap-2 text-sm">
-                <span className="hidden text-base-content/50 sm:inline">
-                  Admin
+              <div className="flex items-center gap-1.5 text-sm">
+                <span className="hidden text-xs font-semibold text-base-content/45 sm:inline">
+                  Konsol Admin
                 </span>
-                <span className="hidden text-base-content/40 sm:inline">/</span>
-                <span className="font-semibold text-base-content">
+                <ChevronRight className="hidden h-3.5 w-3.5 text-base-content/35 sm:inline" />
+                <span className="font-extrabold tracking-tight text-base-content">
                   {currentTitle}
                 </span>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2 sm:gap-2.5">
               {health && (
                 <div
                   className="tooltip tooltip-bottom"
-                  data-tip={`System: ${health.status}${
+                  data-tip={`Status Sistem: ${health.status}${
                     health.dbLatencyMs != null
                       ? ` • DB ${health.dbLatencyMs}ms`
                       : ""
                   }`}
                 >
                   <span
-                    className={`badge badge-soft badge-sm gap-1.5 font-medium ${
+                    className={`badge badge-soft badge-sm gap-1.5 py-2.5 font-bold ${
                       health.status === "ok"
                         ? "badge-success"
                         : health.status === "degraded"
@@ -175,17 +176,30 @@ export default function AdminLayoutShell({
                     <Activity className="h-3 w-3" />
                     <span className="hidden sm:inline">
                       {health.status === "ok"
-                        ? "Healthy"
+                        ? "Sistem Normal"
                         : health.status === "degraded"
-                          ? "Degraded"
-                          : "Unhealthy"}
+                          ? "Melambat"
+                          : "Gangguan"}
                     </span>
+                    {health.dbLatencyMs != null && (
+                      <span className="hidden font-mono text-[10px] opacity-75 md:inline">
+                        {health.dbLatencyMs}ms
+                      </span>
+                    )}
                   </span>
                 </div>
               )}
 
+              <Link
+                href="/"
+                className="btn btn-outline btn-xs h-8 gap-1 rounded-full border-base-300 bg-base-100 px-3 font-semibold"
+              >
+                <span className="hidden sm:inline">Lihat Toko</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
+
               {username && (
-                <span className="badge badge-soft badge-primary font-semibold">
+                <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary/12 px-3 text-xs font-extrabold text-primary">
                   @{username}
                 </span>
               )}
@@ -200,43 +214,43 @@ export default function AdminLayoutShell({
         <div className="drawer-side z-50">
           <label
             htmlFor="admin-drawer"
-            aria-label="close sidebar"
+            aria-label="Tutup menu samping"
             className="drawer-overlay"
           />
-          <aside className="flex min-h-full w-64 flex-col justify-between bg-neutral text-neutral-content">
+          <aside className="flex min-h-full w-66 flex-col justify-between border-r border-neutral-content/10 bg-neutral text-neutral-content">
             <div>
               <div className="flex h-16 items-center justify-between border-b border-neutral-content/10 px-5">
-                <Link href="/admin" className="flex items-center gap-2.5">
+                <Link href="/admin" className="flex items-center gap-3">
                   <img
                     src={settings.logoUrl || "/logo.svg"}
                     alt={settings.storeName}
-                    className="h-8 w-8 rounded-lg object-cover"
+                    className="h-9 w-9 rounded-xl border border-neutral-content/15 object-cover"
                   />
                   <div>
-                    <span className="block text-base font-bold leading-tight tracking-tight">
+                    <span className="block text-base font-extrabold leading-tight tracking-tight">
                       {settings.storeName}
                     </span>
-                    <span className="block text-[10px] uppercase tracking-widest text-neutral-content/50">
-                      Admin Console
+                    <span className="block text-[10px] font-bold uppercase tracking-widest text-primary">
+                      Admin Workspace
                     </span>
                   </div>
                 </Link>
                 <button
                   type="button"
                   onClick={() => setSidebarOpen(false)}
-                  className="btn btn-ghost btn-square btn-xs lg:hidden"
+                  className="btn btn-ghost btn-circle btn-xs lg:hidden"
                 >
-                  <X className="h-5 w-5" />
+                  <X className="h-4.5 w-4.5" />
                 </button>
               </div>
 
-              <div className="space-y-4 p-3">
+              <div className="space-y-5 p-3.5">
                 {navGroups.map((group) => (
                   <div key={group.label}>
-                    <p className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-neutral-content/40">
+                    <p className="mb-1.5 px-3 text-[10px] font-extrabold uppercase tracking-widest text-neutral-content/40">
                       {group.label}
                     </p>
-                    <ul className="menu w-full gap-1 p-0">
+                    <ul className="space-y-1">
                       {group.items.map((item) => {
                         const Icon = item.icon;
                         const active = pathname === item.href;
@@ -245,14 +259,14 @@ export default function AdminLayoutShell({
                             <Link
                               href={item.href}
                               onClick={() => setSidebarOpen(false)}
-                              className={
+                              className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm transition-all ${
                                 active
-                                  ? "bg-primary font-semibold text-primary-content shadow-sm"
-                                  : "text-neutral-content/80 hover:bg-neutral-content/10 hover:text-neutral-content"
-                              }
+                                  ? "bg-primary font-bold text-primary-content shadow-sm shadow-primary/25"
+                                  : "font-medium text-neutral-content/75 hover:bg-neutral-content/8 hover:text-neutral-content"
+                              }`}
                             >
-                              <Icon className="h-4 w-4" />
-                              {item.label}
+                              <Icon className="h-4 w-4 shrink-0" />
+                              <span>{item.label}</span>
                             </Link>
                           </li>
                         );
@@ -263,21 +277,21 @@ export default function AdminLayoutShell({
               </div>
             </div>
 
-            <div className="space-y-1 border-t border-neutral-content/10 p-3">
+            <div className="space-y-1.5 border-t border-neutral-content/10 p-3.5">
               <Link
                 href="/"
-                className="btn btn-ghost btn-sm w-full justify-start text-neutral-content/75 hover:text-neutral-content"
+                className="flex items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-semibold text-neutral-content/75 transition hover:bg-neutral-content/8 hover:text-neutral-content"
               >
-                <ArrowLeft className="h-4 w-4" />
-                Kembali ke Storefront
+                <span>Buka Storefront</span>
+                <ArrowUpRight className="h-4 w-4" />
               </Link>
               <button
                 type="button"
                 onClick={handleLogout}
-                className="btn btn-ghost btn-sm w-full justify-start text-error/85 hover:bg-error/10 hover:text-error"
+                className="flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-bold text-error transition hover:bg-error/15"
               >
                 <LogOut className="h-4 w-4" />
-                Keluar
+                Keluar Sesi Admin
               </button>
             </div>
           </aside>

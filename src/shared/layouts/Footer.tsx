@@ -1,7 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { Mail, MapPin, Phone } from "lucide-react";
+import {
+  ArrowUpRight,
+  CreditCard,
+  Mail,
+  MapPin,
+  Phone,
+  QrCode,
+  ShieldCheck,
+  Truck,
+} from "lucide-react";
 import { normalizeWhatsappHref } from "../lib/store-settings";
 import { useStoreSettings } from "../ui/StoreSettingsProvider";
 
@@ -58,72 +67,163 @@ export default function Footer() {
   );
 
   return (
-    <footer className="mt-auto bg-neutral text-neutral-content">
-      <div className="footer sm:footer-horizontal mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-        <aside className="max-w-xs space-y-2">
-          <div className="flex items-center gap-2.5">
+    <footer className="mt-auto border-t border-neutral-content/10 bg-neutral pb-20 text-neutral-content lg:pb-0">
+      {/* Editorial Top Strip */}
+      <div className="border-b border-neutral-content/10">
+        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 px-4 py-10 sm:px-6 md:flex-row md:items-center lg:px-8">
+          <div className="max-w-xl space-y-1.5">
+            <span className="text-xs font-bold uppercase tracking-widest text-primary">
+              {settings.storeName} Official Storefront
+            </span>
+            <h3 className="text-xl font-extrabold tracking-tight sm:text-2xl">
+              Belanja gaya pilihan dengan jaminan kualitas &amp; pembayaran
+              aman.
+            </h3>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href="/toko"
+              className="btn btn-primary rounded-full px-6 font-semibold"
+            >
+              Jelajahi Koleksi
+              <ArrowUpRight className="h-4 w-4" />
+            </Link>
+            {whatsappHref && (
+              <a
+                href={whatsappHref}
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-outline rounded-full border-neutral-content/20 text-neutral-content hover:border-success hover:bg-success hover:text-success-content"
+              >
+                <WhatsappIcon className="h-4 w-4" />
+                Chat WhatsApp
+              </a>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Main Footer Grid */}
+      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 py-12 sm:grid-cols-2 sm:px-6 lg:grid-cols-12 lg:px-8">
+        <div className="space-y-4 lg:col-span-5">
+          <div className="flex items-center gap-3">
             <img
               src={settings.logoUrl || "/logo.svg"}
               alt={settings.storeName}
-              className="h-8 w-8 rounded-lg object-cover"
+              className="h-10 w-10 rounded-xl border border-neutral-content/15 object-cover"
             />
-            <span className="text-lg font-bold">{settings.storeName}</span>
+            <div>
+              <span className="block text-lg font-extrabold tracking-tight">
+                {settings.storeName}
+              </span>
+              {settings.storeTagline && (
+                <span className="block text-xs text-neutral-content/55">
+                  {settings.storeTagline}
+                </span>
+              )}
+            </div>
           </div>
+
           {settings.storeDescription && (
-            <p className="text-sm leading-relaxed text-neutral-content/70">
+            <p className="max-w-md text-sm leading-relaxed text-neutral-content/70">
               {settings.storeDescription}
             </p>
           )}
+
           {settings.storeAddress && (
-            <p className="flex items-start gap-1.5 pt-1 text-xs leading-relaxed text-neutral-content/60">
-              <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <p className="flex max-w-md items-start gap-2 text-xs leading-relaxed text-neutral-content/60">
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
               <span>{settings.storeAddress}</span>
             </p>
           )}
-        </aside>
+        </div>
 
-        <nav>
-          <h6 className="footer-title text-neutral-content">Navigasi</h6>
-          <Link href="/" className="link link-hover text-neutral-content/75">
-            Home
-          </Link>
-          <Link
-            href="/toko"
-            className="link link-hover text-neutral-content/75"
-          >
-            Katalog Produk
-          </Link>
-          <Link
-            href="/cart"
-            className="link link-hover text-neutral-content/75"
-          >
-            Keranjang Belanja
-          </Link>
-          <Link
-            href="/profile"
-            className="link link-hover text-neutral-content/75"
-          >
-            Profil &amp; Riwayat
-          </Link>
-        </nav>
+        <div className="space-y-3 lg:col-span-2">
+          <h6 className="text-xs font-bold uppercase tracking-widest text-neutral-content/50">
+            Eksplorasi
+          </h6>
+          <ul className="space-y-2.5 text-sm">
+            <li>
+              <Link
+                href="/"
+                className="text-neutral-content/75 transition hover:text-neutral-content"
+              >
+                Beranda Utama
+              </Link>
+            </li>
+            <li>
+              <Link
+                href="/toko"
+                className="text-neutral-content/75 transition hover:text-neutral-content"
+              >
+                Katalog Produk
+              </Link>
+            </li>
+            <li>
+              <Link
+                href="/cart"
+                className="text-neutral-content/75 transition hover:text-neutral-content"
+              >
+                Keranjang &amp; Checkout
+              </Link>
+            </li>
+            <li>
+              <Link
+                href="/profile"
+                className="text-neutral-content/75 transition hover:text-neutral-content"
+              >
+                Lacak Pesanan
+              </Link>
+            </li>
+          </ul>
+        </div>
 
-        <nav>
-          <h6 className="footer-title text-neutral-content">Hubungi Kami</h6>
-          {settings.contactEmail && (
-            <a
-              href={`mailto:${settings.contactEmail}`}
-              className="link link-hover inline-flex items-center gap-2 text-sm text-neutral-content/75"
-            >
-              <Mail className="h-4 w-4 shrink-0" />
-              <span>{settings.contactEmail}</span>
-            </a>
-          )}
-          {settings.contactPhone && (
-            <span className="inline-flex items-center gap-2 text-sm text-neutral-content/75">
-              <Phone className="h-4 w-4 shrink-0" />
-              <span>{settings.contactPhone}</span>
-            </span>
-          )}
+        <div className="space-y-3 lg:col-span-2">
+          <h6 className="text-xs font-bold uppercase tracking-widest text-neutral-content/50">
+            Layanan
+          </h6>
+          <ul className="space-y-2.5 text-xs text-neutral-content/70">
+            <li className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-success" />
+              <span>100% Produk Original</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <CreditCard className="h-4 w-4 shrink-0 text-accent" />
+              <span>Transfer Bank &amp; COD</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <QrCode className="h-4 w-4 shrink-0 text-info" />
+              <span>Pembayaran Instan QRIS</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <Truck className="h-4 w-4 shrink-0 text-primary" />
+              <span>Resi Pengiriman Terlacak</span>
+            </li>
+          </ul>
+        </div>
+
+        <div className="space-y-3 lg:col-span-3">
+          <h6 className="text-xs font-bold uppercase tracking-widest text-neutral-content/50">
+            Hubungi Kami
+          </h6>
+          <div className="space-y-2.5 text-sm">
+            {settings.contactEmail && (
+              <a
+                href={`mailto:${settings.contactEmail}`}
+                className="flex items-center gap-2.5 text-neutral-content/75 transition hover:text-neutral-content"
+              >
+                <Mail className="h-4 w-4 shrink-0 text-primary" />
+                <span className="truncate">{settings.contactEmail}</span>
+              </a>
+            )}
+            {settings.contactPhone && (
+              <div className="flex items-center gap-2.5 text-neutral-content/75">
+                <Phone className="h-4 w-4 shrink-0 text-primary" />
+                <span>{settings.contactPhone}</span>
+              </div>
+            )}
+          </div>
+
           {hasSocialLinks && (
             <div className="flex flex-wrap items-center gap-2 pt-2">
               {whatsappHref && (
@@ -164,10 +264,24 @@ export default function Footer() {
               )}
             </div>
           )}
-        </nav>
+        </div>
       </div>
-      <div className="border-t border-neutral-content/10 py-4 text-center text-xs text-neutral-content/60">
-        &copy; 2026 {settings.storeName}. All rights reserved.
+
+      <div className="border-t border-neutral-content/10">
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs text-neutral-content/50 sm:flex-row sm:px-6 lg:px-8">
+          <p>&copy; 2026 {settings.storeName}. Hak cipta dilindungi.</p>
+          <div className="flex items-center gap-2">
+            <span className="rounded-md border border-neutral-content/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider">
+              COD
+            </span>
+            <span className="rounded-md border border-neutral-content/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider">
+              Bank Transfer
+            </span>
+            <span className="rounded-md border border-neutral-content/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider">
+              QRIS
+            </span>
+          </div>
+        </div>
       </div>
     </footer>
   );

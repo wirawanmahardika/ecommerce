@@ -24,29 +24,32 @@ export default function PaginationBar({
   const end = Math.min(meta.page * meta.limit, meta.total);
 
   return (
-    <div className="flex flex-col items-center justify-between gap-3 border-t border-base-300 px-4 py-3 sm:flex-row">
-      <p className="text-xs text-base-content/60">
-        Menampilkan <span className="font-semibold text-base-content">{start}</span>
-        –<span className="font-semibold text-base-content">{end}</span> dari{" "}
-        <span className="font-semibold text-base-content">{meta.total}</span> data
+    <div className="flex flex-col items-center justify-between gap-3 border-t border-base-200 px-5 py-3.5 sm:flex-row">
+      <p className="text-xs text-base-content/60 tabular-nums">
+        Menampilkan{" "}
+        <span className="font-bold text-base-content">{start}</span>&ndash;
+        <span className="font-bold text-base-content">{end}</span> dari{" "}
+        <span className="font-bold text-base-content">{meta.total}</span> data
       </p>
-      <div className="join">
+      <div className="inline-flex items-center gap-1.5">
         <button
           type="button"
           onClick={() => onPageChange(meta.page - 1)}
           disabled={!meta.hasPrevPage}
-          className="btn btn-sm join-item btn-outline border-base-300"
+          aria-label="Halaman sebelumnya"
+          className="btn btn-outline btn-xs h-8 w-8 rounded-xl border-base-300 p-0"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
-        <span className="btn btn-sm join-item btn-ghost no-animation cursor-default text-xs">
-          Hal {meta.page} / {meta.totalPages}
+        <span className="rounded-xl bg-base-200/80 px-3 py-1.5 text-xs font-bold text-base-content tabular-nums">
+          Hal. {meta.page} / {meta.totalPages}
         </span>
         <button
           type="button"
           onClick={() => onPageChange(meta.page + 1)}
           disabled={!meta.hasNextPage}
-          className="btn btn-sm join-item btn-outline border-base-300"
+          aria-label="Halaman berikutnya"
+          className="btn btn-outline btn-xs h-8 w-8 rounded-xl border-base-300 p-0"
         >
           <ChevronRight className="h-4 w-4" />
         </button>

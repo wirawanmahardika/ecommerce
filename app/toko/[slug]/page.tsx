@@ -7,6 +7,9 @@ import {
   ArrowLeft,
   BadgeCheck,
   Check,
+  ChevronRight,
+  CreditCard,
+  Flame,
   MessageSquare,
   Minus,
   Package,
@@ -22,6 +25,7 @@ import Navbar from "@/src/shared/layouts/Navbar";
 import Footer from "@/src/shared/layouts/Footer";
 import { formatCurrency, formatDate } from "@/src/shared/lib/utils";
 import { useStoreSettings } from "@/src/shared/ui/StoreSettingsProvider";
+import { ProductCard, type ProductItem } from "@/src/modules/catalog/client";
 
 interface ProductImage {
   id: number;
@@ -73,6 +77,7 @@ export default function ProductDetailPage() {
   const router = useRouter();
 
   const [product, setProduct] = useState<ProductDetail | null>(null);
+  const [related, setRelated] = useState<ProductItem[]>([]);
   const [loading, setLoading] = useState(true);
   const { settings } = useStoreSettings();
   const [notFoundError, setNotFoundError] = useState<string | null>(null);
@@ -129,7 +134,22 @@ export default function ProductDetailPage() {
           setActiveImage(primaryImg);
         }
 
-        return fetch(`/api/reviews?productId=${data.id}&limit=20`)
+        const relatedPromise = data.category?.id
+          ? fetch(`/api/products?categoryIds=${data.category.id}`)
+              .then((r) => (r.ok ? r.json() : null))
+              .then((relJson) => {
+                if (cancelled || !relJson?.data) return;
+                const others = (relJson.data as ProductItem[])
+                  .filter((p) => p.id !== data.id)
+                  .slice(0, 4);
+                setRelated(others);
+              })
+              .catch(() => {})
+          : Promise.resolve();
+
+        const reviewsPromise = fetch(
+          `/api/reviews?productId=${data.id}&limit=20`
+        )
           .then((r) => (r.ok ? r.json() : null))
           .then((revJson) => {
             if (cancelled || !revJson) return;
@@ -137,6 +157,8 @@ export default function ProductDetailPage() {
             setReviewTotal(revJson.meta?.total ?? 0);
           })
           .catch(() => {});
+
+        return Promise.all([relatedPromise, reviewsPromise]);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -179,13 +201,30 @@ export default function ProductDetailPage() {
     return urls;
   }, [product]);
 
-  const displayPrice = selectedVariant ? selectedVariant.price : (product?.price ?? 0);
-  const displayStock = selectedVariant ? selectedVariant.stock : (product?.stock ?? 0);
+  const displayPrice = selectedVariant
+    ? selectedVariant.price
+    : (product?.price ?? 0);
+  const displayStock = selectedVariant
+    ? selectedVariant.stock
+    : (product?.stock ?? 0);
   const displayedImage =
-    activeImage ||
-    selectedVariant?.imageUrl ||
-    galleryImages[0] ||
-    null;
+    activeImage || selectedVariant?.imageUrl || galleryImages[0] || null;
+
+  const ratingDistribution = useMemo(() => {
+    const counts: Record<number, number> = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+    for (const rev of reviews) {
+      const r = Math.min(5, Math.max(1, Math.round(rev.rating)));
+      counts[r] = (counts[r] ?? 0) + 1;
+    }
+    return [5, 4, 3, 2, 1].map((star) => ({
+      star,
+      count: counts[star] ?? 0,
+      pct:
+        reviews.length > 0
+          ? Math.round(((counts[star] ?? 0) / reviews.length) * 100)
+          : 0,
+    }));
+  }, [reviews]);
 
   const handleSelectVariant = (variant: ProductVariant) => {
     setSelectedVariantId(variant.id);
@@ -200,6 +239,9 @@ export default function ProductDetailPage() {
   };
 
   const refreshNavbarCartCount = async () => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("tokosedia:cart-updated"));
+    }
     try {
       const res = await fetch("/api/cart");
       if (res.ok) {
@@ -264,30 +306,50 @@ export default function ProductDetailPage() {
     }
   };
 
+  const activeImageIndex = displayedImage
+    ? Math.max(0, galleryImages.indexOf(displayedImage)) + 1
+    : 0;
+
   return (
-    <div className="flex min-h-screen flex-col bg-base-200">
+    <div className="flex min-h-screen flex-col bg-base-200 pb-20 lg:pb-0">
       <Navbar cartCountOverride={cartCountOverride} />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
-        {/* Breadcrumb */}
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        {/* Top Breadcrumb Bar */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <div className="breadcrumbs text-sm">
-            <ul>
-              <li>
-                <Link href="/">Beranda</Link>
-              </li>
-              <li>
-                <Link href="/toko">Katalog</Link>
-              </li>
-              {product && (
-                <li className="max-w-xs truncate font-medium text-base-content">
+          <nav className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-base-content/55">
+            <Link href="/" className="hover:text-primary">
+              Beranda
+            </Link>
+            <ChevronRight className="h-3.5 w-3.5" />
+            <Link href="/toko" className="hover:text-primary">
+              Katalog
+            </Link>
+            {product?.category && (
+              <>
+                <ChevronRight className="h-3.5 w-3.5" />
+                <Link
+                  href={`/toko?categoryId=${product.category.id}`}
+                  className="capitalize hover:text-primary"
+                >
+                  {product.category.name}
+                </Link>
+              </>
+            )}
+            {product && (
+              <>
+                <ChevronRight className="h-3.5 w-3.5" />
+                <span className="max-w-52 truncate font-semibold text-base-content sm:max-w-xs">
                   {product.name}
-                </li>
-              )}
-            </ul>
-          </div>
+                </span>
+              </>
+            )}
+          </nav>
 
-          <Link href="/toko" className="btn btn-ghost btn-sm gap-1.5">
+          <Link
+            href="/toko"
+            className="btn btn-ghost btn-xs sm:btn-sm gap-1.5 rounded-full"
+          >
             <ArrowLeft className="h-4 w-4" />
             Kembali ke Katalog
           </Link>
@@ -295,154 +357,191 @@ export default function ProductDetailPage() {
 
         {loading ? (
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-            <div className="space-y-4 lg:col-span-6">
-              <div className="skeleton h-96 w-full rounded-box" />
-              <div className="grid grid-cols-4 gap-3">
-                {[1, 2, 3, 4].map((n) => (
-                  <div key={n} className="skeleton h-20 w-full rounded-box" />
-                ))}
-              </div>
+            <div className="space-y-4 lg:col-span-7">
+              <div className="skeleton aspect-square w-full rounded-3xl" />
             </div>
-            <div className="space-y-4 lg:col-span-6">
-              <div className="skeleton h-8 w-1/3 rounded-box" />
-              <div className="skeleton h-10 w-3/4 rounded-box" />
-              <div className="skeleton h-12 w-1/2 rounded-box" />
-              <div className="skeleton h-40 w-full rounded-box" />
+            <div className="space-y-4 lg:col-span-5">
+              <div className="skeleton h-8 w-1/3 rounded-xl" />
+              <div className="skeleton h-12 w-4/5 rounded-xl" />
+              <div className="skeleton h-16 w-full rounded-2xl" />
+              <div className="skeleton h-52 w-full rounded-2xl" />
             </div>
           </div>
         ) : notFoundError || !product ? (
-          <div className="card card-border border-dashed bg-base-100 py-16 text-center">
-            <div className="card-body items-center">
-              <Package className="mb-2 h-12 w-12 text-base-content/30" />
-              <h1 className="text-xl font-bold">Produk Tidak Ditemukan</h1>
-              <p className="text-sm text-base-content/60">
-                {notFoundError ??
-                  "Produk yang Anda cari tidak tersedia atau telah dihapus."}
-              </p>
-              <Link href="/toko" className="btn btn-primary btn-sm mt-4">
-                Jelajahi Katalog
-              </Link>
+          <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-base-300 bg-base-100 px-6 py-20 text-center">
+            <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-base-200 text-base-content/30">
+              <Package className="h-8 w-8" />
             </div>
+            <h1 className="text-xl font-extrabold">Produk Tidak Ditemukan</h1>
+            <p className="mt-1 max-w-md text-sm text-base-content/60">
+              {notFoundError ??
+                "Produk yang Anda cari tidak tersedia atau telah dihapus dari katalog."}
+            </p>
+            <Link
+              href="/toko"
+              className="btn btn-primary btn-sm mt-5 rounded-full px-6 font-semibold"
+            >
+              Jelajahi Katalog
+            </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-            {/* Left: Image Gallery */}
-            <div className="space-y-4 lg:col-span-6">
-              <div className="card card-border overflow-hidden bg-base-100 shadow-sm">
-                <figure className="relative flex h-96 items-center justify-center bg-base-200/70 p-8 sm:h-110">
+          <div className="space-y-12">
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+              {/* Left: Editorial Gallery with Thumbnail Rail */}
+              <div className="flex flex-col-reverse gap-3.5 sm:flex-row lg:sticky lg:top-24 lg:col-span-7">
+                {galleryImages.length > 1 && (
+                  <div className="flex gap-2.5 overflow-x-auto pb-1 sm:w-20 sm:shrink-0 sm:flex-col sm:overflow-y-auto sm:pb-0">
+                    {galleryImages.map((url, idx) => {
+                      const active = displayedImage === url;
+                      return (
+                        <button
+                          key={`${url}-${idx}`}
+                          type="button"
+                          onClick={() => setActiveImage(url)}
+                          className={`flex h-18 w-18 shrink-0 items-center justify-center overflow-hidden rounded-2xl border bg-base-100 p-2 transition-all sm:h-20 sm:w-20 ${
+                            active
+                              ? "border-primary ring-2 ring-primary/25"
+                              : "border-base-300/80 opacity-75 hover:border-primary/50 hover:opacity-100"
+                          }`}
+                        >
+                          <img
+                            src={url}
+                            alt={`${product.name} ${idx + 1}`}
+                            className="max-h-full max-w-full object-contain"
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="group relative flex aspect-square flex-1 items-center justify-center overflow-hidden rounded-3xl border border-base-300/85 bg-base-100 p-8 shadow-xs sm:p-12">
+                  <div className="pointer-events-none absolute inset-0 bg-radial from-base-200/40 to-transparent" />
                   {displayedImage ? (
                     <img
                       src={displayedImage}
                       alt={product.name}
-                      className="max-h-full w-auto object-contain transition-all duration-300"
+                      className="relative z-10 max-h-full max-w-full object-contain transition-transform duration-500 group-hover:scale-105"
                     />
                   ) : (
-                    <div className="flex flex-col items-center gap-2 text-base-content/25">
-                      <Package className="h-20 w-20" />
-                    </div>
+                    <Package className="h-24 w-24 text-base-content/20" />
                   )}
-                  {displayStock <= 0 && (
-                    <span className="badge badge-error absolute left-4 top-4 font-semibold">
-                      Stok Habis
-                    </span>
-                  )}
-                  {product.brand?.name && (
-                    <span className="badge badge-ghost absolute right-4 top-4 bg-base-100/90 font-medium shadow-xs">
-                      {product.brand.name}
-                    </span>
-                  )}
-                </figure>
-              </div>
 
-              {galleryImages.length > 1 && (
-                <div className="grid grid-cols-4 gap-3 sm:grid-cols-5">
-                  {galleryImages.map((url, idx) => (
-                    <button
-                      key={`${url}-${idx}`}
-                      type="button"
-                      onClick={() => setActiveImage(url)}
-                      className={`flex h-20 items-center justify-center overflow-hidden rounded-box border bg-base-100 p-2 transition ${
-                        displayedImage === url
-                          ? "border-primary ring-2 ring-primary/30"
-                          : "border-base-300 hover:border-primary/50"
-                      }`}
-                    >
-                      <img
-                        src={url}
-                        alt={`${product.name} ${idx + 1}`}
-                        className="max-h-full w-auto object-contain"
-                      />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Right: Product Info & Variant Selector */}
-            <div className="lg:col-span-6">
-              <div className="card card-border bg-base-100 shadow-sm">
-                <div className="card-body gap-5 p-6 sm:p-8">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                  {/* Floating Stage Badges */}
+                  <div className="absolute inset-x-4 top-4 z-20 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      {product.category?.name && (
-                        <span className="badge badge-soft badge-primary badge-sm font-semibold uppercase tracking-wider">
-                          {product.category.name}
+                      {displayStock <= 0 && (
+                        <span className="badge badge-error font-bold shadow-xs">
+                          Stok Habis
                         </span>
                       )}
+                      {displayStock > 0 && displayStock <= 5 && (
+                        <span className="badge badge-warning gap-1 font-bold shadow-xs">
+                          <Flame className="h-3.5 w-3.5" />
+                          Sisa {displayStock}
+                        </span>
+                      )}
+                    </div>
+                    {galleryImages.length > 1 && (
+                      <span className="rounded-full border border-base-300/80 bg-base-100/90 px-3 py-1 text-xs font-bold tabular-nums text-base-content/70 backdrop-blur-xs">
+                        {activeImageIndex} / {galleryImages.length}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Right: Sticky Purchase & Detail Box */}
+              <div className="space-y-5 lg:col-span-5">
+                <div className="rounded-3xl border border-base-300/85 bg-base-100 p-6 shadow-xs sm:p-7">
+                  {/* Category + Brand + Rating Link */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {product.category && (
+                        <Link
+                          href={`/toko?categoryId=${product.category.id}`}
+                          className="rounded-full bg-primary/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-primary transition hover:bg-primary/20"
+                        >
+                          {product.category.name}
+                        </Link>
+                      )}
                       {product.brand?.name && (
-                        <span className="badge badge-outline badge-sm font-medium">
+                        <span className="rounded-full border border-base-300 px-3 py-1 text-xs font-semibold text-base-content/75">
                           {product.brand.name}
                         </span>
                       )}
                     </div>
-                    <span className="badge badge-soft badge-warning badge-sm gap-1 font-semibold">
+
+                    <a
+                      href="#ulasan"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-warning/12 px-3 py-1 text-xs font-bold text-warning transition hover:bg-warning/20"
+                    >
                       <Star className="h-3.5 w-3.5 fill-current" />
-                      {product.rating ?? "5.0"}
-                    </span>
+                      <span className="tabular-nums">
+                        {product.rating ?? "5.0"}
+                      </span>
+                      <span className="text-base-content/55">
+                        ({reviewTotal})
+                      </span>
+                    </a>
                   </div>
 
-                  <div>
-                    <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+                  {/* Title & SKU */}
+                  <div className="mt-4">
+                    <h1 className="text-2xl font-extrabold leading-tight tracking-tight text-base-content sm:text-3xl">
                       {product.name}
                     </h1>
                     {selectedVariant && (
-                      <p className="mt-1.5 flex items-center gap-1.5 text-xs text-base-content/60">
-                        <Tag className="h-3.5 w-3.5" />
-                        SKU:{" "}
-                        <span className="font-mono font-semibold text-base-content/80">
+                      <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg bg-base-200 px-2.5 py-1 text-xs text-base-content/65">
+                        <Tag className="h-3 w-3 text-primary" />
+                        <span>SKU:</span>
+                        <span className="font-mono font-bold text-base-content">
                           {selectedVariant.sku}
                         </span>
                       </p>
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-baseline justify-between gap-3 rounded-box bg-base-200/70 px-4 py-3.5">
-                    <span className="text-3xl font-extrabold text-primary">
-                      {formatCurrency(displayPrice)}
-                    </span>
-                    <span
-                      className={`badge badge-sm font-semibold ${
-                        displayStock > 0
-                          ? "badge-soft badge-success"
-                          : "badge-soft badge-error"
-                      }`}
-                    >
-                      {displayStock > 0
-                        ? `Stok tersedia: ${displayStock}`
-                        : "Stok habis"}
-                    </span>
+                  {/* Price Showcase */}
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-base-200 bg-base-200/65 px-4 py-4">
+                    <div>
+                      <span className="block text-[11px] font-bold uppercase tracking-wider text-base-content/50">
+                        Harga Satuan
+                      </span>
+                      <span className="text-3xl font-extrabold tracking-tight text-primary tabular-nums">
+                        {formatCurrency(displayPrice)}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span
+                        className={`badge badge-sm font-bold ${
+                          displayStock > 0
+                            ? "badge-soft badge-success"
+                            : "badge-soft badge-error"
+                        }`}
+                      >
+                        {displayStock > 0
+                          ? `Tersedia ${displayStock} unit`
+                          : "Stok Habis"}
+                      </span>
+                      {quantity > 1 && displayStock > 0 && (
+                        <p className="mt-1 text-xs font-semibold text-base-content/65 tabular-nums">
+                          Total: {formatCurrency(displayPrice * quantity)}
+                        </p>
+                      )}
+                    </div>
                   </div>
 
                   {/* Variant Selector */}
                   {hasVariants && (
-                    <div className="space-y-3">
+                    <div className="mt-6 space-y-3">
                       <div className="flex items-center justify-between">
-                        <span className="text-sm font-semibold">
-                          Pilih Varian
+                        <span className="text-xs font-bold uppercase tracking-widest text-base-content/60">
+                          Pilih Varian ({product.variants.length})
                         </span>
                         {selectedVariant && (
-                          <span className="text-xs font-medium text-primary">
-                            Dipilih: {selectedVariant.name}
+                          <span className="text-xs font-bold text-primary">
+                            {selectedVariant.name}
                           </span>
                         )}
                       </div>
@@ -460,21 +559,23 @@ export default function ProductDetailPage() {
                               key={variant.id}
                               type="button"
                               onClick={() => handleSelectVariant(variant)}
-                              className={`flex flex-col items-start gap-1 rounded-box border p-3 text-left transition ${
+                              className={`relative flex flex-col items-start gap-1.5 rounded-2xl border p-3.5 text-left transition-all ${
                                 isSelected
-                                  ? "border-primary bg-primary/5 ring-2 ring-primary/25"
+                                  ? "border-primary bg-primary/6 ring-2 ring-primary/20"
                                   : isOutOfStock
-                                    ? "border-base-300 bg-base-200/50 opacity-60 hover:opacity-80"
-                                    : "border-base-300 bg-base-100 hover:border-primary/60"
+                                    ? "border-base-300/70 bg-base-200/50 opacity-60 hover:opacity-85"
+                                    : "border-base-300 bg-base-100 hover:border-primary/50"
                               }`}
                             >
                               <div className="flex w-full items-center justify-between gap-2">
-                                <span className="text-sm font-semibold">
+                                <span className="text-sm font-bold text-base-content">
                                   {variant.name}
                                 </span>
-                                <span className="text-xs font-bold text-primary">
-                                  {formatCurrency(variant.price)}
-                                </span>
+                                {isSelected && (
+                                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-primary-content">
+                                    <Check className="h-3 w-3" />
+                                  </span>
+                                )}
                               </div>
 
                               {attrEntries.length > 0 && (
@@ -482,7 +583,7 @@ export default function ProductDetailPage() {
                                   {attrEntries.map(([k, v]) => (
                                     <span
                                       key={k}
-                                      className="badge badge-ghost badge-xs"
+                                      className="rounded-md bg-base-200 px-2 py-0.5 text-[11px] font-medium text-base-content/70"
                                     >
                                       {k}: {v}
                                     </span>
@@ -490,17 +591,22 @@ export default function ProductDetailPage() {
                                 </div>
                               )}
 
-                              <span
-                                className={`text-[11px] ${
-                                  isOutOfStock
-                                    ? "font-medium text-error"
-                                    : "text-base-content/60"
-                                }`}
-                              >
-                                {isOutOfStock
-                                  ? "Habis"
-                                  : `Stok: ${variant.stock}`}
-                              </span>
+                              <div className="mt-0.5 flex w-full items-center justify-between text-xs">
+                                <span className="font-bold text-primary tabular-nums">
+                                  {formatCurrency(variant.price)}
+                                </span>
+                                <span
+                                  className={
+                                    isOutOfStock
+                                      ? "font-bold text-error"
+                                      : "text-base-content/55 tabular-nums"
+                                  }
+                                >
+                                  {isOutOfStock
+                                    ? "Habis"
+                                    : `Stok ${variant.stock}`}
+                                </span>
+                              </div>
                             </button>
                           );
                         })}
@@ -509,53 +615,61 @@ export default function ProductDetailPage() {
                   )}
 
                   {/* Quantity Stepper */}
-                  <div className="flex items-center justify-between gap-4">
-                    <span className="text-sm font-semibold">Jumlah</span>
-                    <div className="flex items-center gap-3">
-                      <div className="join border border-base-300">
-                        <button
-                          type="button"
-                          disabled={quantity <= 1 || displayStock <= 0}
-                          onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                          className="btn btn-ghost btn-sm join-item px-3"
-                          aria-label="Kurangi jumlah"
-                        >
-                          <Minus className="h-4 w-4" />
-                        </button>
-                        <span className="join-item flex w-12 items-center justify-center text-sm font-bold">
-                          {quantity}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={
-                            displayStock <= 0 || quantity >= displayStock
-                          }
-                          onClick={() =>
-                            setQuantity((q) => Math.min(displayStock, q + 1))
-                          }
-                          className="btn btn-ghost btn-sm join-item px-3"
-                          aria-label="Tambah jumlah"
-                        >
-                          <Plus className="h-4 w-4" />
-                        </button>
-                      </div>
+                  <div className="mt-6 flex items-center justify-between rounded-2xl border border-base-200 px-4 py-3">
+                    <div>
+                      <span className="block text-sm font-bold">
+                        Kuantitas Beli
+                      </span>
+                      <span className="text-xs text-base-content/55">
+                        Maks. {Math.max(0, displayStock)} unit
+                      </span>
+                    </div>
+
+                    <div className="inline-flex items-center rounded-full border border-base-300 bg-base-200/60 p-1">
+                      <button
+                        type="button"
+                        disabled={quantity <= 1 || displayStock <= 0}
+                        onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                        className="btn btn-ghost btn-circle btn-xs"
+                        aria-label="Kurangi jumlah"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="w-10 text-center text-sm font-extrabold tabular-nums">
+                        {quantity}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={
+                          displayStock <= 0 || quantity >= displayStock
+                        }
+                        onClick={() =>
+                          setQuantity((q) => Math.min(displayStock, q + 1))
+                        }
+                        className="btn btn-ghost btn-circle btn-xs"
+                        aria-label="Tambah jumlah"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   </div>
 
                   {actionError && (
-                    <div className="alert alert-error alert-soft text-xs font-medium">
+                    <div className="alert alert-error alert-soft mt-4 rounded-2xl text-xs font-semibold">
                       <span>{actionError}</span>
                     </div>
                   )}
 
-                  {/* Action Buttons */}
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {/* Desktop & Tablet Primary CTA Buttons */}
+                  <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <button
                       type="button"
                       disabled={submitting !== null || displayStock <= 0}
                       onClick={() => handleAddToCart("cart")}
-                      className={`btn ${
-                        addedFeedback ? "btn-success" : "btn-outline btn-primary"
+                      className={`btn h-12 rounded-2xl font-bold ${
+                        addedFeedback
+                          ? "btn-success text-success-content"
+                          : "btn-outline border-base-300 hover:border-primary hover:bg-primary/10 hover:text-primary"
                       }`}
                     >
                       {submitting === "cart" ? (
@@ -565,13 +679,13 @@ export default function ProductDetailPage() {
                         </>
                       ) : addedFeedback ? (
                         <>
-                          <Check className="h-4 w-4" />
-                          Ditambahkan
+                          <Check className="h-4.5 w-4.5" />
+                          Masuk Keranjang
                         </>
                       ) : (
                         <>
-                          <ShoppingCart className="h-4 w-4" />
-                          Tambah ke Keranjang
+                          <ShoppingCart className="h-4.5 w-4.5" />
+                          + Keranjang
                         </>
                       )}
                     </button>
@@ -580,7 +694,7 @@ export default function ProductDetailPage() {
                       type="button"
                       disabled={submitting !== null || displayStock <= 0}
                       onClick={() => handleAddToCart("buy")}
-                      className="btn btn-primary"
+                      className="btn btn-primary h-12 rounded-2xl font-bold shadow-md shadow-primary/20"
                     >
                       {submitting === "buy" ? (
                         <>
@@ -589,121 +703,267 @@ export default function ProductDetailPage() {
                         </>
                       ) : (
                         <>
-                          <ShoppingBag className="h-4 w-4" />
+                          <ShoppingBag className="h-4.5 w-4.5" />
                           Beli Sekarang
                         </>
                       )}
                     </button>
                   </div>
 
-                  {/* Description */}
-                  <div className="divider my-0" />
-                  <div className="space-y-2">
-                    <h2 className="text-sm font-bold uppercase tracking-wider text-base-content/70">
-                      Deskripsi Produk
-                    </h2>
-                    <p className="whitespace-pre-line text-sm leading-relaxed text-base-content/80">
-                      {product.description ||
-                        "Belum ada deskripsi untuk produk ini."}
-                    </p>
-                  </div>
-
-                  {/* Trust badges */}
-                  <div className="grid grid-cols-2 gap-3 pt-2 text-xs text-base-content/70">
-                    <div className="flex items-center gap-2 rounded-box bg-base-200/60 p-3">
+                  {/* Guarantees Grid */}
+                  <div className="mt-6 grid grid-cols-1 gap-2.5 border-t border-base-200 pt-5 text-xs sm:grid-cols-3">
+                    <div className="flex items-center gap-2 rounded-xl bg-base-200/60 p-2.5 text-base-content/75">
                       <ShieldCheck className="h-4 w-4 shrink-0 text-success" />
-                      <span>100% Produk Original</span>
+                      <span className="font-semibold">100% Original</span>
                     </div>
-                    <div className="flex items-center gap-2 rounded-box bg-base-200/60 p-3">
+                    <div className="flex items-center gap-2 rounded-xl bg-base-200/60 p-2.5 text-base-content/75">
                       <Truck className="h-4 w-4 shrink-0 text-primary" />
-                      <span>
+                      <span className="font-semibold tabular-nums">
                         {settings.shippingFee === 0
                           ? "Gratis Ongkir"
-                          : `Ongkir Flat ${formatCurrency(settings.shippingFee)}`}
+                          : `Ongkir ${formatCurrency(settings.shippingFee)}`}
                       </span>
                     </div>
+                    <div className="flex items-center gap-2 rounded-xl bg-base-200/60 p-2.5 text-base-content/75">
+                      <CreditCard className="h-4 w-4 shrink-0 text-accent" />
+                      <span className="font-semibold">COD / TF / QRIS</span>
+                    </div>
                   </div>
+                </div>
+
+                {/* Product Story / Description Card */}
+                <div className="rounded-3xl border border-base-300/85 bg-base-100 p-6 shadow-xs">
+                  <h2 className="text-xs font-bold uppercase tracking-widest text-base-content/50">
+                    Detail &amp; Deskripsi Produk
+                  </h2>
+                  <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-base-content/80">
+                    {product.description ||
+                      "Produk koleksi resmi berkualitas tinggi, nyaman digunakan untuk aktivitas harian maupun gaya kasual."}
+                  </p>
                 </div>
               </div>
             </div>
 
-            {/* Verified Purchase Reviews */}
-            <section className="lg:col-span-12">
-              <div className="card card-border bg-base-100 shadow-sm">
-                <div className="card-body gap-6 p-6 sm:p-8">
-                  <div className="flex flex-wrap items-center justify-between gap-4 border-b border-base-200 pb-4">
-                    <div className="flex items-center gap-2.5">
-                      <MessageSquare className="h-5 w-5 text-primary" />
-                      <div>
-                        <h2 className="text-lg font-bold">
-                          Ulasan Pembeli ({reviewTotal})
-                        </h2>
-                        <p className="text-xs text-base-content/60">
-                          Hanya dari pembeli dengan transaksi selesai (Verified Purchase)
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 rounded-box bg-warning/10 px-4 py-2">
-                      <Star className="h-5 w-5 fill-warning text-warning" />
-                      <span className="text-xl font-extrabold">
-                        {product.rating ?? "5.0"}
-                      </span>
-                      <span className="text-xs text-base-content/60">/ 5.0</span>
-                    </div>
+            {/* Verified Purchase Reviews & Rating Breakdown */}
+            <section
+              id="ulasan"
+              className="scroll-mt-24 rounded-3xl border border-base-300/85 bg-base-100 p-6 shadow-xs sm:p-8"
+            >
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-base-200 pb-5">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                    <MessageSquare className="h-5 w-5" />
                   </div>
+                  <div>
+                    <h2 className="text-lg font-extrabold sm:text-xl">
+                      Ulasan Pembeli Terverifikasi
+                    </h2>
+                    <p className="text-xs text-base-content/60">
+                      Seluruh ulasan berasal dari pelanggan dengan pesanan
+                      selesai
+                    </p>
+                  </div>
+                </div>
+                <span className="badge badge-soft badge-success gap-1.5 py-3 font-semibold">
+                  <BadgeCheck className="h-3.5 w-3.5" />
+                  100% Transaksi Asli
+                </span>
+              </div>
 
+              <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+                {/* Score Summary & Distribution */}
+                <div className="rounded-2xl bg-base-200/65 p-6 lg:col-span-4">
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-5xl font-extrabold tracking-tight text-base-content tabular-nums">
+                      {product.rating ?? "5.0"}
+                    </span>
+                    <span className="text-sm font-semibold text-base-content/50">
+                      / 5.0
+                    </span>
+                  </div>
+                  <div className="mt-2 flex items-center gap-1">
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <Star
+                        key={s}
+                        className="h-4.5 w-4.5 fill-warning text-warning"
+                      />
+                    ))}
+                  </div>
+                  <p className="mt-1 text-xs font-medium text-base-content/60">
+                    Berdasarkan {reviewTotal} ulasan terverifikasi
+                  </p>
+
+                  <div className="mt-5 space-y-2">
+                    {ratingDistribution.map((row) => (
+                      <div
+                        key={row.star}
+                        className="flex items-center gap-2.5 text-xs"
+                      >
+                        <span className="flex w-8 shrink-0 items-center gap-1 font-bold tabular-nums">
+                          {row.star}
+                          <Star className="h-3 w-3 fill-warning text-warning" />
+                        </span>
+                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-base-300">
+                          <div
+                            className="h-full rounded-full bg-warning transition-all"
+                            style={{ width: `${row.pct}%` }}
+                          />
+                        </div>
+                        <span className="w-7 text-right font-medium text-base-content/55 tabular-nums">
+                          {row.count}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Review List */}
+                <div className="lg:col-span-8">
                   {reviews.length === 0 ? (
-                    <div className="py-8 text-center text-sm text-base-content/60">
-                      Belum ada ulasan untuk produk ini. Selesaikan pesanan Anda untuk menjadi yang pertama mengulas!
+                    <div className="flex h-full flex-col items-center justify-center rounded-2xl border border-dashed border-base-300 px-6 py-12 text-center">
+                      <Star className="mb-2 h-8 w-8 text-base-content/25" />
+                      <p className="text-sm font-bold">
+                        Belum ada ulasan tertulis
+                      </p>
+                      <p className="mt-1 max-w-sm text-xs text-base-content/60">
+                        Beli produk ini dan bagikan pengalaman Anda melalui
+                        halaman Pesanan Saya setelah pesanan selesai!
+                      </p>
                     </div>
                   ) : (
                     <div className="divide-y divide-base-200">
-                      {reviews.map((rev) => (
-                        <div key={rev.id} className="space-y-2 py-4 first:pt-0 last:pb-0">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-sm font-bold">
-                                {rev.reviewerName}
-                              </span>
-                              <span className="badge badge-soft badge-success badge-xs gap-1 font-medium">
-                                <BadgeCheck className="h-3 w-3" />
-                                Pembelian Terverifikasi
-                              </span>
+                      {reviews.map((rev) => {
+                        const initials = rev.reviewerName
+                          .split(" ")
+                          .slice(0, 2)
+                          .map((w) => w[0])
+                          .join("")
+                          .toUpperCase();
+                        return (
+                          <article
+                            key={rev.id}
+                            className="space-y-2.5 py-5 first:pt-0 last:pb-0"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-3">
+                                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary/12 text-xs font-bold text-primary">
+                                  {initials}
+                                </div>
+                                <div>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-sm font-bold">
+                                      {rev.reviewerName}
+                                    </span>
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-success/12 px-2 py-0.5 text-[10px] font-bold text-success">
+                                      <BadgeCheck className="h-3 w-3" />
+                                      Terverifikasi
+                                    </span>
+                                  </div>
+                                  <span className="text-[11px] text-base-content/50">
+                                    {formatDate(rev.createdAt)}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-0.5">
+                                {[1, 2, 3, 4, 5].map((star) => (
+                                  <Star
+                                    key={star}
+                                    className={`h-4 w-4 ${
+                                      star <= rev.rating
+                                        ? "fill-warning text-warning"
+                                        : "text-base-300"
+                                    }`}
+                                  />
+                                ))}
+                              </div>
                             </div>
-                            <span className="text-xs text-base-content/50">
-                              {formatDate(rev.createdAt)}
-                            </span>
-                          </div>
 
-                          <div className="flex items-center gap-0.5">
-                            {[1, 2, 3, 4, 5].map((star) => (
-                              <Star
-                                key={star}
-                                className={`h-4 w-4 ${
-                                  star <= rev.rating
-                                    ? "fill-warning text-warning"
-                                    : "text-base-300"
-                                }`}
-                              />
-                            ))}
-                          </div>
-
-                          {rev.comment && (
-                            <p className="text-sm leading-relaxed text-base-content/80">
-                              {rev.comment}
-                            </p>
-                          )}
-                        </div>
-                      ))}
+                            {rev.comment && (
+                              <p className="pl-12 text-sm leading-relaxed text-base-content/80">
+                                {rev.comment}
+                              </p>
+                            )}
+                          </article>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
               </div>
             </section>
+
+            {/* Related Products */}
+            {related.length > 0 && (
+              <section className="space-y-6">
+                <div className="flex items-end justify-between">
+                  <div>
+                    <span className="text-xs font-bold uppercase tracking-widest text-primary">
+                      Rekomendasi Serupa
+                    </span>
+                    <h2 className="mt-1 text-xl font-extrabold tracking-tight sm:text-2xl">
+                      Mungkin Anda Juga Suka
+                    </h2>
+                  </div>
+                  {product.category && (
+                    <Link
+                      href={`/toko?categoryId=${product.category.id}`}
+                      className="text-sm font-bold text-primary hover:underline"
+                    >
+                      Lihat Sekategori &rarr;
+                    </Link>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
+                  {related.map((item) => (
+                    <ProductCard key={item.id} product={item} />
+                  ))}
+                </div>
+              </section>
+            )}
           </div>
         )}
       </main>
+
+      {/* Mobile Sticky Quick-Buy Action Bar (sits cleanly above mobile bottom dock) */}
+      {!loading && product && (
+        <div className="fixed inset-x-0 bottom-15.5 z-30 border-t border-base-300 bg-base-100/95 px-4 py-2.5 shadow-lg backdrop-blur-md sm:hidden">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <span className="block truncate text-[11px] font-medium text-base-content/60">
+                {selectedVariant ? selectedVariant.name : product.name}
+              </span>
+              <span className="text-base font-extrabold text-primary tabular-nums">
+                {formatCurrency(displayPrice * quantity)}
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                disabled={submitting !== null || displayStock <= 0}
+                onClick={() => handleAddToCart("cart")}
+                aria-label="Tambah ke Keranjang"
+                className="btn btn-outline btn-sm h-10 rounded-xl border-base-300 px-3"
+              >
+                {addedFeedback ? (
+                  <Check className="h-4 w-4 text-success" />
+                ) : (
+                  <ShoppingCart className="h-4 w-4" />
+                )}
+              </button>
+              <button
+                type="button"
+                disabled={submitting !== null || displayStock <= 0}
+                onClick={() => handleAddToCart("buy")}
+                className="btn btn-primary btn-sm h-10 rounded-xl px-4 font-bold"
+              >
+                Beli Sekarang
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <Footer />
     </div>

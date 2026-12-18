@@ -1,17 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
+  AlertCircle,
+  ArrowRight,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   CreditCard,
   ExternalLink,
+  Mail,
   MapPin,
   MessageSquarePlus,
   Package,
   Pencil,
   Plus,
+  ShieldCheck,
+  ShoppingBag,
   Star,
   TicketPercent,
   Trash2,
@@ -19,6 +27,7 @@ import {
   Upload,
   User,
   X,
+  XCircle,
 } from "lucide-react";
 import Navbar from "@/src/shared/layouts/Navbar";
 import Footer from "@/src/shared/layouts/Footer";
@@ -97,6 +106,15 @@ interface OrderRow {
   reviews?: OrderReviewSummary[];
 }
 
+type MemberTab = "orders" | "addresses" | "account";
+type OrderFilter =
+  | "all"
+  | "need_payment"
+  | "active"
+  | "shipping"
+  | "completed"
+  | "cancelled";
+
 const EMPTY_ADDRESS = {
   label: "Rumah",
   recipientName: "",
@@ -110,8 +128,29 @@ const EMPTY_ADDRESS = {
   isDefault: true,
 };
 
-export default function ProfilePage() {
+const ORDER_STEPS = [
+  { key: "pending", label: "Dibuat" },
+  { key: "processing", label: "Diproses" },
+  { key: "shipped", label: "Dikirim" },
+  { key: "delivered", label: "Tiba" },
+  { key: "completed", label: "Selesai" },
+];
+
+const STATUS_LABELS: Record<string, { label: string; cls: string }> = {
+  pending: { label: "Menunggu", cls: "badge-warning" },
+  processing: { label: "Diproses", cls: "badge-info" },
+  shipped: { label: "Dikirim", cls: "badge-primary" },
+  delivered: { label: "Sampai Tujuan", cls: "badge-accent" },
+  completed: { label: "Selesai", cls: "badge-success" },
+  cancelled: { label: "Dibatalkan", cls: "badge-error" },
+};
+
+function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
   const { settings } = useStoreSettings();
+  const [activeTab, setActiveTab] = useState<MemberTab>(initialTab);
+  const [orderFilter, setOrderFilter] = useState<OrderFilter>("all");
+  const [copiedTracking, setCopiedTracking] = useState<string | null>(null);
+
   const [user, setUser] = useState<UserProfile | null>(null);
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
@@ -223,7 +262,16 @@ export default function ProfilePage() {
       body: JSON.stringify({ status: "completed" }),
     });
     if (res.ok) {
+      setMsg(`Pesanan #${orderId} telah dikonfirmasi selesai!`);
       loadProfile();
+    }
+  };
+
+  const handleCopyResi = (resi: string) => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(resi).catch(() => {});
+      setCopiedTracking(resi);
+      setTimeout(() => setCopiedTracking(null), 1800);
     }
   };
 
@@ -296,6 +344,18 @@ export default function ProfilePage() {
     setEditingAddressId(null);
     setAddrError(null);
     setAddrForm(EMPTY_ADDRESS);
+  };
+
+  const openNewAddressModal = () => {
+    if (!user) return;
+    setEditingAddressId(null);
+    setAddrError(null);
+    setAddrForm({
+      ...EMPTY_ADDRESS,
+      recipientName: user.fullname,
+      isDefault: addresses.length === 0,
+    });
+    setAddressModalOpen(true);
   };
 
   const openEditAddressModal = (addr: SavedAddress) => {
@@ -399,22 +459,47 @@ export default function ProfilePage() {
     }
   };
 
+  const needPaymentCount = useMemo(
+    () =>
+      orders.filter(
+        (o) =>
+          o.status === "pending" &&
+          o.paymentMethod !== "cod" &&
+          (o.paymentStatus === "unpaid" || o.paymentStatus === "rejected")
+      ).length,
+    [orders]
+  );
+
+  const filteredOrders = useMemo(() => {
+    return orders.filter((o) => {
+      if (orderFilter === "all") return true;
+      if (orderFilter === "need_payment") {
+        return (
+          o.status === "pending" &&
+          o.paymentMethod !== "cod" &&
+          (o.paymentStatus === "unpaid" || o.paymentStatus === "rejected")
+        );
+      }
+      if (orderFilter === "active") {
+        return o.status === "pending" || o.status === "processing";
+      }
+      if (orderFilter === "shipping") {
+        return o.status === "shipped" || o.status === "delivered";
+      }
+      if (orderFilter === "completed") return o.status === "completed";
+      if (orderFilter === "cancelled") return o.status === "cancelled";
+      return true;
+    });
+  }, [orders, orderFilter]);
+
   const statusBadge = (status: string) => {
-    const map: Record<string, string> = {
-      pending: "badge-warning",
-      processing: "badge-info",
-      shipped: "badge-secondary",
-      delivered: "badge-primary",
-      completed: "badge-success",
-      cancelled: "badge-error",
+    const info = STATUS_LABELS[status] ?? {
+      label: status,
+      cls: "badge-ghost",
     };
     return (
-      <span
-        className={`badge badge-soft badge-sm font-semibold capitalize ${
-          map[status] ?? "badge-ghost"
-        }`}
-      >
-        {status}
+      <span className={`badge badge-soft badge-sm font-bold ${info.cls}`}>
+        {info.label}
       </span>
     );
   };
@@ -452,433 +537,802 @@ export default function ProfilePage() {
     const info = statusMap[status] ?? { label: status, cls: "badge-ghost" };
     return (
       <>
-        <span className="badge badge-outline badge-xs gap-1 font-medium">
+        <span className="badge badge-outline badge-xs gap-1 font-semibold">
           <CreditCard className="h-2.5 w-2.5" />
           {methodLabel[method] ?? method}
         </span>
-        <span className={`badge badge-soft badge-xs font-semibold ${info.cls}`}>
+        <span className={`badge badge-soft badge-xs font-bold ${info.cls}`}>
           {info.label}
         </span>
       </>
     );
   };
 
+  const orderFilters: Array<{
+    key: OrderFilter;
+    label: string;
+    badge?: number;
+  }> = [
+    { key: "all", label: "Semua", badge: orders.length },
+    {
+      key: "need_payment",
+      label: "Perlu Bukti Bayar",
+      badge: needPaymentCount > 0 ? needPaymentCount : undefined,
+    },
+    { key: "active", label: "Diproses" },
+    { key: "shipping", label: "Dikirim" },
+    { key: "completed", label: "Selesai" },
+    { key: "cancelled", label: "Dibatalkan" },
+  ];
+
   return (
     <div className="flex min-h-screen flex-col bg-base-200">
       <Navbar />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
         {loading || !user ? (
-          <div className="skeleton h-64 w-full rounded-box" />
+          <div className="space-y-6">
+            <div className="skeleton h-44 w-full rounded-3xl" />
+            <div className="skeleton h-80 w-full rounded-3xl" />
+          </div>
         ) : (
-          <div className="space-y-8">
-            {/* Profile Card */}
-            <div className="card card-border bg-base-100 shadow-sm">
-              <div className="card-body flex-col items-start justify-between gap-4 p-6 sm:flex-row sm:items-center">
-                <div className="flex items-center gap-4">
+          <div className="space-y-6">
+            {/* Editorial Member Header Card */}
+            <section className="relative overflow-hidden rounded-3xl bg-linear-to-br from-neutral via-teal-950 to-neutral p-6 text-neutral-content shadow-lg sm:p-8">
+              <div className="pointer-events-none absolute -top-20 -right-20 h-64 w-64 rounded-full bg-primary/25 blur-3xl" />
+              <div className="relative z-10 flex flex-col justify-between gap-6 md:flex-row md:items-center">
+                <div className="flex items-center gap-4 sm:gap-5">
                   {user.avatarUrl ? (
-                    <div className="avatar">
-                      <div className="w-16 rounded-box border border-base-300">
-                        <img
-                          src={user.avatarUrl}
-                          alt={user.fullname}
-                          className="h-full w-full object-cover"
-                        />
-                      </div>
-                    </div>
+                    <img
+                      src={user.avatarUrl}
+                      alt={user.fullname}
+                      className="h-18 w-18 rounded-2xl border-2 border-neutral-content/20 object-cover shadow-md sm:h-20 sm:w-20"
+                    />
                   ) : (
-                    <div className="avatar avatar-placeholder">
-                      <div className="w-16 rounded-box bg-primary/10 text-primary">
-                        <User className="h-8 w-8" />
-                      </div>
+                    <div className="flex h-18 w-18 items-center justify-center rounded-2xl border border-neutral-content/15 bg-primary/25 text-2xl font-extrabold text-neutral-content sm:h-20 sm:w-20">
+                      {user.fullname.charAt(0).toUpperCase()}
                     </div>
                   )}
-                  <div>
-                    <h1 className="text-xl font-bold">{user.fullname}</h1>
-                    <p className="text-sm text-base-content/60">
-                      @{user.username}
+                  <div className="space-y-1">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-content/10 px-2.5 py-0.5 text-[11px] font-bold text-accent">
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      Member {settings.storeName}
+                    </span>
+                    <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">
+                      {user.fullname}
+                    </h1>
+                    <p className="text-xs text-neutral-content/70 sm:text-sm">
+                      @{user.username} &bull; {user.email}
                     </p>
-                    <p className="text-sm text-base-content/60">{user.email}</p>
                   </div>
                 </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex items-center gap-4 rounded-2xl border border-neutral-content/12 bg-neutral-content/6 px-4 py-2.5 backdrop-blur-xs">
+                    <div className="text-center">
+                      <span className="block text-lg font-extrabold tabular-nums">
+                        {orders.length}
+                      </span>
+                      <span className="text-[11px] text-neutral-content/60">
+                        Pesanan
+                      </span>
+                    </div>
+                    <div className="h-7 w-px bg-neutral-content/15" />
+                    <div className="text-center">
+                      <span className="block text-lg font-extrabold tabular-nums">
+                        {addresses.length}
+                      </span>
+                      <span className="text-[11px] text-neutral-content/60">
+                        Alamat
+                      </span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={openEditProfileModal}
+                    className="btn btn-sm h-10 rounded-full border-neutral-content/25 bg-neutral-content/10 px-4 font-semibold text-neutral-content hover:bg-neutral-content hover:text-neutral"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Edit Profil
+                  </button>
+                </div>
+              </div>
+
+              {/* Navigation Tabs inside Member Card */}
+              <div className="relative z-10 mt-7 flex gap-2 overflow-x-auto border-t border-neutral-content/12 pt-5">
                 <button
                   type="button"
-                  onClick={openEditProfileModal}
-                  className="btn btn-outline btn-sm gap-1.5"
+                  onClick={() => setActiveTab("orders")}
+                  className={`inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition sm:text-sm ${
+                    activeTab === "orders"
+                      ? "bg-primary text-primary-content shadow-sm"
+                      : "bg-neutral-content/8 text-neutral-content/75 hover:bg-neutral-content/15 hover:text-neutral-content"
+                  }`}
                 >
-                  <Pencil className="h-3.5 w-3.5" />
-                  Edit Profil
+                  <Package className="h-4 w-4" />
+                  Pesanan Saya
+                  {needPaymentCount > 0 && (
+                    <span className="badge badge-warning badge-xs font-extrabold">
+                      {needPaymentCount}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("addresses")}
+                  className={`inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition sm:text-sm ${
+                    activeTab === "addresses"
+                      ? "bg-primary text-primary-content shadow-sm"
+                      : "bg-neutral-content/8 text-neutral-content/75 hover:bg-neutral-content/15 hover:text-neutral-content"
+                  }`}
+                >
+                  <MapPin className="h-4 w-4" />
+                  Buku Alamat ({addresses.length})
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("account")}
+                  className={`inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition sm:text-sm ${
+                    activeTab === "account"
+                      ? "bg-primary text-primary-content shadow-sm"
+                      : "bg-neutral-content/8 text-neutral-content/75 hover:bg-neutral-content/15 hover:text-neutral-content"
+                  }`}
+                >
+                  <User className="h-4 w-4" />
+                  Detail Akun
                 </button>
               </div>
-            </div>
+            </section>
 
             {msg && (
-              <div className="alert alert-success alert-soft text-sm font-medium">
+              <div className="alert alert-success alert-soft flex items-center justify-between rounded-2xl text-sm font-semibold">
                 <span>{msg}</span>
+                <button
+                  type="button"
+                  onClick={() => setMsg(null)}
+                  className="btn btn-ghost btn-circle btn-xs"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
               </div>
             )}
 
-            {/* Address Book */}
-            <div className="card card-border bg-base-100 shadow-sm">
-              <div className="card-body p-6">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <MapPin className="h-5 w-5 text-primary" />
-                    <h2 className="card-title text-lg">
-                      Buku Alamat ({addresses.length})
+            {/* TAB 1: ORDERS */}
+            {activeTab === "orders" && (
+              <section className="space-y-4">
+                {/* Order Status Sub-filters */}
+                <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                  {orderFilters.map((f) => {
+                    const active = orderFilter === f.key;
+                    return (
+                      <button
+                        key={f.key}
+                        type="button"
+                        onClick={() => setOrderFilter(f.key)}
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition ${
+                          active
+                            ? "bg-neutral text-neutral-content shadow-2xs"
+                            : "border border-base-300 bg-base-100 text-base-content/70 hover:border-primary/40 hover:text-base-content"
+                        }`}
+                      >
+                        <span>{f.label}</span>
+                        {f.badge !== undefined && (
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${
+                              active
+                                ? "bg-neutral-content/20 text-neutral-content"
+                                : f.key === "need_payment"
+                                  ? "bg-warning/20 text-warning"
+                                  : "bg-base-200 text-base-content/70"
+                            }`}
+                          >
+                            {f.badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {filteredOrders.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-base-300 bg-base-100 px-6 py-20 text-center">
+                    <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-base-200 text-base-content/30">
+                      <ShoppingBag className="h-8 w-8" />
+                    </div>
+                    <h3 className="text-base font-extrabold">
+                      Belum ada pesanan pada kategori ini
+                    </h3>
+                    <p className="mt-1 max-w-sm text-xs text-base-content/60">
+                      Mulai jelajahi koleksi produk terbaru dan buat pesanan
+                      pertamamu.
+                    </p>
+                    <Link
+                      href="/toko"
+                      className="btn btn-primary btn-sm mt-5 rounded-full px-6 font-bold"
+                    >
+                      Belanja Sekarang
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {filteredOrders.map((order) => {
+                      const currentStepIdx = ORDER_STEPS.findIndex(
+                        (s) => s.key === order.status
+                      );
+                      const isCancelled = order.status === "cancelled";
+
+                      return (
+                        <article
+                          key={order.id}
+                          className="overflow-hidden rounded-3xl border border-base-300/85 bg-base-100 shadow-xs"
+                        >
+                          {/* Order Card Header */}
+                          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-base-200 bg-base-200/40 px-5 py-3.5 sm:px-6">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="rounded-lg bg-neutral px-2.5 py-1 font-mono text-xs font-extrabold text-neutral-content">
+                                #{order.id}
+                              </span>
+                              {statusBadge(order.status)}
+                              {paymentBadge(
+                                order.paymentMethod,
+                                order.paymentStatus
+                              )}
+                              {order.voucherCode && (
+                                <span className="badge badge-soft badge-success badge-xs gap-1 font-mono font-bold">
+                                  <TicketPercent className="h-3 w-3" />
+                                  {order.voucherCode} (&minus;
+                                  {formatCurrency(order.discountAmount ?? 0)})
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-xs font-medium text-base-content/55">
+                              {formatDate(order.createdAt)}
+                            </span>
+                          </div>
+
+                          <div className="space-y-4 p-5 sm:p-6">
+                            {/* Visual Progress Stepper */}
+                            {isCancelled ? (
+                              <div className="flex items-center gap-2.5 rounded-2xl border border-error/25 bg-error/8 px-4 py-2.5 text-xs font-semibold text-error">
+                                <XCircle className="h-4 w-4 shrink-0" />
+                                <span>
+                                  Pesanan ini telah dibatalkan. Stok produk dan
+                                  kuota voucher telah dikembalikan.
+                                </span>
+                              </div>
+                            ) : (
+                              <div className="grid grid-cols-5 gap-1.5 rounded-2xl bg-base-200/55 p-3">
+                                {ORDER_STEPS.map((step, idx) => {
+                                  const done = idx <= currentStepIdx;
+                                  return (
+                                    <div
+                                      key={step.key}
+                                      className="flex flex-col items-center gap-1.5 text-center"
+                                    >
+                                      <div className="flex w-full items-center">
+                                        <div
+                                          className={`h-1 flex-1 rounded-full ${
+                                            idx === 0
+                                              ? "bg-transparent"
+                                              : done
+                                                ? "bg-primary"
+                                                : "bg-base-300"
+                                          }`}
+                                        />
+                                        <span
+                                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold transition ${
+                                            done
+                                              ? "bg-primary text-primary-content shadow-2xs"
+                                              : "bg-base-300 text-base-content/45"
+                                          }`}
+                                        >
+                                          {done ? (
+                                            <Check className="h-3.5 w-3.5" />
+                                          ) : (
+                                            idx + 1
+                                          )}
+                                        </span>
+                                        <div
+                                          className={`h-1 flex-1 rounded-full ${
+                                            idx === ORDER_STEPS.length - 1
+                                              ? "bg-transparent"
+                                              : idx < currentStepIdx
+                                                ? "bg-primary"
+                                                : "bg-base-300"
+                                          }`}
+                                        />
+                                      </div>
+                                      <span
+                                        className={`text-[11px] font-bold ${
+                                          done
+                                            ? "text-base-content"
+                                            : "text-base-content/45"
+                                        }`}
+                                      >
+                                        {step.label}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            {/* Order Line Items with Thumbnails */}
+                            <div className="divide-y divide-base-200">
+                              {order.items.map((item) => {
+                                const existingReview = order.reviews?.find(
+                                  (r) => r.productId === item.productId
+                                );
+                                const displayName =
+                                  item.productName ||
+                                  item.product?.name ||
+                                  "Produk";
+                                const thumb = item.product?.imageUrl;
+
+                                return (
+                                  <div
+                                    key={item.id}
+                                    className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                                  >
+                                    <div className="flex items-center gap-3">
+                                      <div className="flex h-13 w-13 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-base-200 bg-base-200/70 p-1.5">
+                                        {thumb ? (
+                                          <img
+                                            src={thumb}
+                                            alt={displayName}
+                                            className="max-h-full max-w-full object-contain"
+                                          />
+                                        ) : (
+                                          <Package className="h-5 w-5 text-base-content/30" />
+                                        )}
+                                      </div>
+                                      <div>
+                                        <p className="text-sm font-bold text-base-content">
+                                          {displayName}
+                                        </p>
+                                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-base-content/60">
+                                          {item.variantName && (
+                                            <span className="rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                                              {item.variantName}
+                                            </span>
+                                          )}
+                                          <span className="font-semibold">
+                                            &times; {item.quantity}
+                                          </span>
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    <div className="flex items-center gap-3">
+                                      {order.status === "completed" && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setReviewTarget({
+                                              orderId: order.id,
+                                              productId: item.productId,
+                                              productName: displayName,
+                                              rating:
+                                                existingReview?.rating ?? 5,
+                                              comment:
+                                                existingReview?.comment ?? "",
+                                            })
+                                          }
+                                          className={`btn btn-xs h-8 gap-1 rounded-full px-3 font-bold ${
+                                            existingReview
+                                              ? "btn-ghost bg-warning/10 text-warning"
+                                              : "btn-outline btn-primary"
+                                          }`}
+                                        >
+                                          {existingReview ? (
+                                            <>
+                                              <Star className="h-3 w-3 fill-current" />
+                                              {existingReview.rating}/5 (Edit)
+                                            </>
+                                          ) : (
+                                            <>
+                                              <MessageSquarePlus className="h-3 w-3" />
+                                              Beri Ulasan
+                                            </>
+                                          )}
+                                        </button>
+                                      )}
+                                      <span className="text-sm font-extrabold tabular-nums">
+                                        {formatCurrency(item.totalPrice)}
+                                      </span>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+
+                            {/* Actionable Payment Proof Callout for Transfer / QRIS */}
+                            {(order.paymentMethod === "transfer" ||
+                              order.paymentMethod === "qris") && (
+                              <div
+                                className={`rounded-2xl border p-4 text-xs ${
+                                  order.paymentStatus === "rejected"
+                                    ? "border-error/35 bg-error/8"
+                                    : order.paymentStatus === "unpaid" &&
+                                        order.status === "pending"
+                                      ? "border-warning/35 bg-warning/8"
+                                      : "border-base-200 bg-base-200/45"
+                                }`}
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                  <div className="space-y-1">
+                                    <p className="font-extrabold text-base-content">
+                                      {order.paymentMethod === "transfer"
+                                        ? `Transfer Bank (${formatBankAccountsSummary(settings.bankAccounts)})`
+                                        : `QRIS ${settings.qrisMerchantName || settings.storeName}`}
+                                    </p>
+                                    {order.paymentStatus === "unpaid" &&
+                                      order.status === "pending" && (
+                                        <p className="text-base-content/70">
+                                          Unggah bukti pembayaran sebesar{" "}
+                                          <strong className="tabular-nums">
+                                            {formatCurrency(order.totalAmount)}
+                                          </strong>{" "}
+                                          agar pesanan segera diproses admin.
+                                        </p>
+                                      )}
+                                    {order.paymentStatus === "rejected" &&
+                                      order.paymentNote && (
+                                        <p className="flex items-center gap-1.5 font-bold text-error">
+                                          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                                          Catatan Admin: {order.paymentNote}
+                                        </p>
+                                      )}
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {order.paymentProofUrl && (
+                                      <a
+                                        href={order.paymentProofUrl}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="btn btn-ghost btn-xs h-8 gap-1 rounded-full border border-base-300 bg-base-100 px-3"
+                                      >
+                                        <ExternalLink className="h-3 w-3" />
+                                        Lihat Bukti
+                                      </a>
+                                    )}
+
+                                    {order.status === "pending" &&
+                                      (order.paymentStatus === "unpaid" ||
+                                        order.paymentStatus === "rejected") && (
+                                        <label className="btn btn-primary btn-xs h-8 cursor-pointer gap-1.5 rounded-full px-4 font-bold">
+                                          <Upload className="h-3.5 w-3.5" />
+                                          {uploadingOrderId === order.id
+                                            ? "Mengunggah..."
+                                            : order.paymentStatus === "rejected"
+                                              ? "Unggah Ulang Bukti"
+                                              : "Upload Bukti Bayar"}
+                                          <input
+                                            type="file"
+                                            accept="image/*"
+                                            disabled={
+                                              uploadingOrderId === order.id
+                                            }
+                                            className="hidden"
+                                            onChange={(e) => {
+                                              const file = e.target.files?.[0];
+                                              if (file) {
+                                                handleUploadPaymentProof(
+                                                  order.id,
+                                                  file
+                                                );
+                                              }
+                                              e.target.value = "";
+                                            }}
+                                          />
+                                        </label>
+                                      )}
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Courier & Copyable Tracking Number */}
+                            {(order.courier || order.trackingNumber) && (
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-primary/20 bg-primary/6 px-4 py-2.5 text-xs">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <Truck className="h-4 w-4 text-primary" />
+                                  <span className="text-base-content/70">
+                                    Ekspedisi:
+                                  </span>
+                                  <span className="font-extrabold">
+                                    {order.courier || "-"}
+                                  </span>
+                                  {order.trackingNumber && (
+                                    <>
+                                      <span className="text-base-content/30">
+                                        &bull;
+                                      </span>
+                                      <span className="text-base-content/70">
+                                        Resi:
+                                      </span>
+                                      <span className="font-mono font-extrabold text-primary">
+                                        {order.trackingNumber}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+
+                                {order.trackingNumber && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleCopyResi(order.trackingNumber!)
+                                    }
+                                    className="btn btn-ghost btn-xs gap-1 rounded-full bg-base-100"
+                                  >
+                                    {copiedTracking === order.trackingNumber ? (
+                                      <>
+                                        <Check className="h-3 w-3 text-success" />
+                                        Resi Tersalin
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="h-3 w-3" />
+                                        Salin Resi
+                                      </>
+                                    )}
+                                  </button>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Status History Accordion */}
+                            {order.statusHistory &&
+                              order.statusHistory.length > 0 && (
+                                <details className="rounded-2xl bg-base-200/50 px-4 py-2.5 text-xs">
+                                  <summary className="flex cursor-pointer items-center gap-1.5 font-bold text-base-content/75">
+                                    <Clock className="h-3.5 w-3.5 text-primary" />
+                                    Log Riwayat Pesanan (
+                                    {order.statusHistory.length})
+                                  </summary>
+                                  <ol className="mt-3 space-y-2.5 border-l-2 border-primary/30 pl-3.5">
+                                    {order.statusHistory.map((h) => (
+                                      <li key={h.id} className="space-y-0.5">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <span className="font-bold capitalize text-base-content">
+                                            {STATUS_LABELS[h.status]?.label ??
+                                              h.status}
+                                          </span>
+                                          <span className="text-[11px] text-base-content/50">
+                                            {formatDate(h.createdAt)}
+                                          </span>
+                                        </div>
+                                        {h.note && (
+                                          <p className="text-base-content/70">
+                                            {h.note}
+                                          </p>
+                                        )}
+                                      </li>
+                                    ))}
+                                  </ol>
+                                </details>
+                              )}
+
+                            {/* Order Card Footer */}
+                            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-base-200 pt-3.5">
+                              <p className="flex max-w-xl items-start gap-1.5 text-xs text-base-content/60">
+                                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                                <span>{order.shippingAddress}</span>
+                              </p>
+
+                              <div className="ml-auto flex items-center gap-3">
+                                <div className="text-right">
+                                  <span className="block text-[10px] font-bold uppercase tracking-wider text-base-content/50">
+                                    Total Pesanan
+                                  </span>
+                                  <span className="text-base font-extrabold text-primary tabular-nums">
+                                    {formatCurrency(order.totalAmount)}
+                                  </span>
+                                </div>
+
+                                {order.status === "delivered" && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleConfirmDelivered(order.id)
+                                    }
+                                    className="btn btn-success btn-sm gap-1.5 rounded-full px-4 font-bold text-success-content shadow-xs"
+                                  >
+                                    <CheckCircle2 className="h-4 w-4" />
+                                    Pesanan Diterima
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* TAB 2: ADDRESS BOOK */}
+            {activeTab === "addresses" && (
+              <section className="rounded-3xl border border-base-300/85 bg-base-100 p-6 shadow-xs sm:p-8">
+                <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-base-200 pb-4">
+                  <div>
+                    <h2 className="text-lg font-extrabold">
+                      Buku Alamat Pengiriman
                     </h2>
+                    <p className="text-xs text-base-content/60">
+                      Kelola alamat rumah, kantor, atau tujuan pengiriman
+                      checkout Anda
+                    </p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => {
-                      setEditingAddressId(null);
-                      setAddrError(null);
-                      setAddrForm({
-                        ...EMPTY_ADDRESS,
-                        recipientName: user.fullname,
-                        isDefault: addresses.length === 0,
-                      });
-                      setAddressModalOpen(true);
-                    }}
-                    className="btn btn-primary btn-sm gap-1.5"
+                    onClick={openNewAddressModal}
+                    className="btn btn-primary btn-sm rounded-full px-4 font-bold"
                   >
                     <Plus className="h-4 w-4" />
-                    Tambah Alamat
+                    Tambah Alamat Baru
                   </button>
                 </div>
 
                 {addresses.length === 0 ? (
-                  <p className="py-6 text-center text-sm text-base-content/60">
-                    Belum ada alamat tersimpan. Tambahkan alamat untuk mempercepat proses checkout.
-                  </p>
+                  <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-base-300 py-16 text-center">
+                    <MapPin className="mb-2 h-9 w-9 text-base-content/25" />
+                    <p className="text-sm font-bold">
+                      Belum ada alamat tersimpan
+                    </p>
+                    <p className="mt-1 max-w-sm text-xs text-base-content/60">
+                      Simpan alamat utama Anda agar tidak perlu mengetik ulang
+                      saat checkout.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={openNewAddressModal}
+                      className="btn btn-primary btn-sm mt-4 rounded-full px-5"
+                    >
+                      + Tambah Alamat Pertama
+                    </button>
+                  </div>
                 ) : (
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     {addresses.map((addr) => (
                       <div
                         key={addr.id}
-                        className={`card card-border p-4 ${
+                        className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
                           addr.isDefault
-                            ? "border-primary/50 bg-primary/5"
-                            : "bg-base-100"
+                            ? "border-primary/50 bg-primary/5 shadow-2xs"
+                            : "border-base-300 bg-base-100 hover:border-primary/35"
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="space-y-1 text-sm">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
-                              <span className="font-bold">{addr.label}</span>
+                              <span className="text-base font-extrabold">
+                                {addr.label}
+                              </span>
                               {addr.isDefault && (
-                                <span className="badge badge-soft badge-primary badge-xs font-semibold">
-                                  Utama
+                                <span className="badge badge-soft badge-primary badge-xs font-bold">
+                                  Alamat Utama
                                 </span>
                               )}
                             </div>
-                            <p className="font-medium">
-                              {addr.recipientName} • {addr.phone}
-                            </p>
-                            <p className="text-xs text-base-content/70">
-                              {formatAddressDisplay(addr)}
-                            </p>
-                            {addr.mapsUrl && (
-                              <a
-                                href={addr.mapsUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 pt-0.5 text-xs font-medium text-primary hover:underline"
-                              >
-                                <MapPin className="h-3 w-3" />
-                                Lihat di Google Maps
-                                <ExternalLink className="h-3 w-3" />
-                              </a>
-                            )}
-                          </div>
 
-                          <div className="flex items-center gap-1">
-                            {!addr.isDefault && (
+                            <div className="flex items-center gap-1">
+                              {!addr.isDefault && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleSetDefaultAddress(addr.id)
+                                  }
+                                  className="btn btn-ghost btn-xs rounded-lg"
+                                  title="Jadikan alamat utama"
+                                >
+                                  <Star className="h-3.5 w-3.5" />
+                                </button>
+                              )}
                               <button
                                 type="button"
-                                onClick={() => handleSetDefaultAddress(addr.id)}
-                                className="btn btn-ghost btn-xs"
-                                title="Jadikan alamat utama"
+                                onClick={() => openEditAddressModal(addr)}
+                                className="btn btn-ghost btn-xs rounded-lg text-primary"
+                                title="Edit alamat"
                               >
-                                <Star className="h-3.5 w-3.5" />
+                                <Pencil className="h-3.5 w-3.5" />
                               </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => openEditAddressModal(addr)}
-                              className="btn btn-ghost btn-xs text-primary"
-                              title="Edit alamat"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteAddress(addr.id)}
-                              className="btn btn-ghost btn-xs text-error"
-                              title="Hapus alamat"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Order History */}
-            <div className="card card-border bg-base-100 shadow-sm">
-              <div className="card-body p-6">
-                <div className="mb-4 flex items-center gap-2">
-                  <Package className="h-5 w-5 text-primary" />
-                  <h2 className="card-title text-lg">
-                    Riwayat Pesanan ({orders.length})
-                  </h2>
-                </div>
-
-                {orders.length === 0 ? (
-                  <p className="py-8 text-center text-sm text-base-content/60">
-                    Belum ada transaksi pesanan.
-                  </p>
-                ) : (
-                  <div className="space-y-4">
-                    {orders.map((order) => (
-                      <div
-                        key={order.id}
-                        className="card card-border bg-base-100 p-4"
-                      >
-                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-base-200 pb-3">
-                          <div className="flex flex-wrap items-center gap-2.5">
-                            <span className="font-mono text-xs font-bold">
-                              Order #{order.id}
-                            </span>
-                            {statusBadge(order.status)}
-                            {paymentBadge(
-                              order.paymentMethod,
-                              order.paymentStatus
-                            )}
-                            {order.voucherCode && (
-                              <span className="badge badge-soft badge-success badge-xs gap-1 font-mono">
-                                <TicketPercent className="h-3 w-3" />
-                                {order.voucherCode} (-
-                                {formatCurrency(order.discountAmount ?? 0)})
-                              </span>
-                            )}
-                          </div>
-                          <span className="text-xs text-base-content/60">
-                            {formatDate(order.createdAt)}
-                          </span>
-                        </div>
-
-                        <div className="space-y-2">
-                          {order.items.map((item) => {
-                            const existingReview = order.reviews?.find(
-                              (r) => r.productId === item.productId
-                            );
-                            const displayName =
-                              item.productName ||
-                              item.product?.name ||
-                              "Produk";
-                            return (
-                              <div
-                                key={item.id}
-                                className="flex flex-wrap items-center justify-between gap-2 text-sm"
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteAddress(addr.id)}
+                                className="btn btn-ghost btn-xs rounded-lg text-error"
+                                title="Hapus alamat"
                               >
-                                <span className="text-base-content/80">
-                                  {displayName}
-                                  {item.variantName ? (
-                                    <span className="badge badge-soft badge-primary badge-xs ml-2 align-middle">
-                                      {item.variantName}
-                                    </span>
-                                  ) : null}{" "}
-                                  x{item.quantity}
-                                </span>
-                                <div className="flex items-center gap-2.5">
-                                  {order.status === "completed" && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setReviewTarget({
-                                          orderId: order.id,
-                                          productId: item.productId,
-                                          productName: displayName,
-                                          rating: existingReview?.rating ?? 5,
-                                          comment:
-                                            existingReview?.comment ?? "",
-                                        })
-                                      }
-                                      className={`btn btn-xs gap-1 ${
-                                        existingReview
-                                          ? "btn-ghost text-warning"
-                                          : "btn-outline btn-primary"
-                                      }`}
-                                    >
-                                      {existingReview ? (
-                                        <>
-                                          <Star className="h-3 w-3 fill-current" />
-                                          {existingReview.rating}/5 (Edit)
-                                        </>
-                                      ) : (
-                                        <>
-                                          <MessageSquarePlus className="h-3 w-3" />
-                                          Beri Ulasan
-                                        </>
-                                      )}
-                                    </button>
-                                  )}
-                                  <span className="font-medium">
-                                    {formatCurrency(item.totalPrice)}
-                                  </span>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-
-                        {/* Payment Proof Section for Transfer / QRIS */}
-                        {(order.paymentMethod === "transfer" ||
-                          order.paymentMethod === "qris") && (
-                          <div className="mt-3 rounded-box border border-base-200 bg-base-200/40 p-3 text-xs space-y-2">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="space-y-0.5">
-                                <p className="font-semibold">
-                                  Pembayaran{" "}
-                                  {order.paymentMethod === "transfer"
-                                    ? `Transfer Bank (${formatBankAccountsSummary(settings.bankAccounts)})`
-                                    : `QRIS ${settings.qrisMerchantName || settings.storeName}`}
-                                </p>
-                                {order.paymentStatus === "rejected" &&
-                                  order.paymentNote && (
-                                    <p className="font-medium text-error">
-                                      Catatan Admin: {order.paymentNote}
-                                    </p>
-                                  )}
-                              </div>
-
-                              <div className="flex flex-wrap items-center gap-2">
-                                {order.paymentProofUrl && (
-                                  <a
-                                    href={order.paymentProofUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="btn btn-ghost btn-xs gap-1"
-                                  >
-                                    <ExternalLink className="h-3 w-3" />
-                                    Lihat Bukti
-                                  </a>
-                                )}
-
-                                {order.status === "pending" &&
-                                  (order.paymentStatus === "unpaid" ||
-                                    order.paymentStatus === "rejected") && (
-                                    <label className="btn btn-primary btn-xs gap-1">
-                                      <Upload className="h-3 w-3" />
-                                      {uploadingOrderId === order.id
-                                        ? "Mengunggah..."
-                                        : order.paymentStatus === "rejected"
-                                          ? "Unggah Ulang Bukti"
-                                          : "Upload Bukti Bayar"}
-                                      <input
-                                        type="file"
-                                        accept="image/*"
-                                        disabled={uploadingOrderId === order.id}
-                                        className="hidden"
-                                        onChange={(e) => {
-                                          const file = e.target.files?.[0];
-                                          if (file) {
-                                            handleUploadPaymentProof(
-                                              order.id,
-                                              file
-                                            );
-                                          }
-                                          e.target.value = "";
-                                        }}
-                                      />
-                                    </label>
-                                  )}
-                              </div>
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
                             </div>
                           </div>
-                        )}
 
-                        {order.statusHistory &&
-                          order.statusHistory.length > 0 && (
-                            <details className="mt-3 rounded-box bg-base-200/50 px-3 py-2 text-xs">
-                              <summary className="flex cursor-pointer items-center gap-1.5 font-semibold text-base-content/80">
-                                <Clock className="h-3.5 w-3.5 text-primary" />
-                                Riwayat Status ({order.statusHistory.length})
-                              </summary>
-                              <ol className="mt-2.5 space-y-2 border-l-2 border-primary/30 pl-3">
-                                {order.statusHistory.map((h) => (
-                                  <li key={h.id} className="space-y-0.5">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      <span className="font-bold capitalize text-base-content">
-                                        {h.status}
-                                      </span>
-                                      <span className="text-[11px] text-base-content/50">
-                                        {formatDate(h.createdAt)}
-                                      </span>
-                                    </div>
-                                    {h.note && (
-                                      <p className="text-base-content/70">
-                                        {h.note}
-                                      </p>
-                                    )}
-                                  </li>
-                                ))}
-                              </ol>
-                            </details>
-                          )}
-
-                        {(order.courier || order.trackingNumber) && (
-                          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-box bg-base-200/70 px-3 py-2 text-xs">
-                            <Truck className="h-3.5 w-3.5 text-primary" />
-                            <span className="text-base-content/70">Kurir:</span>
-                            <span className="font-semibold">
-                              {order.courier || "-"}
-                            </span>
-                            {order.trackingNumber && (
-                              <>
-                                <span className="text-base-content/40">•</span>
-                                <span className="text-base-content/70">
-                                  No. Resi:
-                                </span>
-                                <span className="font-mono font-bold text-primary">
-                                  {order.trackingNumber}
-                                </span>
-                              </>
-                            )}
-                          </div>
-                        )}
-
-                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-base-200 pt-3">
-                          <p className="text-xs text-base-content/60">
-                            Alamat: {order.shippingAddress}
+                          <p className="text-sm font-bold text-base-content/90">
+                            {addr.recipientName} &bull; {addr.phone}
                           </p>
-                          <div className="flex items-center gap-3">
-                            <span className="text-sm font-bold">
-                              Total: {formatCurrency(order.totalAmount)}
-                            </span>
-                            {order.status === "delivered" && (
-                              <button
-                                type="button"
-                                onClick={() => handleConfirmDelivered(order.id)}
-                                className="btn btn-success btn-xs gap-1"
-                              >
-                                <CheckCircle2 className="h-3.5 w-3.5" />
-                                Pesanan Diterima
-                              </button>
-                            )}
-                          </div>
+                          <p className="text-xs leading-relaxed text-base-content/70">
+                            {formatAddressDisplay(addr)}
+                          </p>
                         </div>
+
+                        {addr.mapsUrl && (
+                          <a
+                            href={addr.mapsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline"
+                          >
+                            <MapPin className="h-3.5 w-3.5" />
+                            Buka Lokasi di Google Maps
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
                       </div>
                     ))}
                   </div>
                 )}
-              </div>
-            </div>
+              </section>
+            )}
+
+            {/* TAB 3: ACCOUNT DETAILS */}
+            {activeTab === "account" && (
+              <section className="rounded-3xl border border-base-300/85 bg-base-100 p-6 shadow-xs sm:p-8">
+                <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-base-200 pb-4">
+                  <div>
+                    <h2 className="text-lg font-extrabold">Informasi Akun</h2>
+                    <p className="text-xs text-base-content/60">
+                      Identitas profil yang digunakan untuk pemesanan dan ulasan
+                      produk
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={openEditProfileModal}
+                    className="btn btn-primary btn-sm rounded-full px-4 font-bold"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Ubah Data Profil
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div className="rounded-2xl bg-base-200/60 p-4">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-base-content/50">
+                      Nama Lengkap
+                    </span>
+                    <p className="mt-1 text-sm font-extrabold">
+                      {user.fullname}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-base-200/60 p-4">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-base-content/50">
+                      Username
+                    </span>
+                    <p className="mt-1 text-sm font-extrabold">
+                      @{user.username}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-base-200/60 p-4">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-base-content/50">
+                      Alamat Email
+                    </span>
+                    <p className="mt-1 flex items-center gap-1.5 truncate text-sm font-extrabold">
+                      <Mail className="h-3.5 w-3.5 shrink-0 text-primary" />
+                      <span className="truncate">{user.email}</span>
+                    </p>
+                  </div>
+                </div>
+              </section>
+            )}
           </div>
         )}
       </main>
@@ -886,23 +1340,23 @@ export default function ProfilePage() {
       {/* Edit Profile Modal */}
       {profileModalOpen && (
         <div className="modal modal-open">
-          <div className="modal-box max-w-md">
+          <div className="modal-box max-w-md rounded-3xl">
             <div className="flex items-center justify-between border-b border-base-200 pb-3">
-              <h3 className="text-lg font-bold">Edit Profil</h3>
+              <h3 className="text-lg font-extrabold">Edit Profil</h3>
               <button
                 type="button"
                 onClick={() => setProfileModalOpen(false)}
-                className="btn btn-ghost btn-square btn-sm"
+                className="btn btn-ghost btn-circle btn-sm"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveProfile} className="mt-4 space-y-3">
+            <form onSubmit={handleSaveProfile} className="mt-4 space-y-3.5">
               {profileError && (
                 <div
                   role="alert"
-                  className="alert alert-error alert-soft py-2 text-xs"
+                  className="alert alert-error alert-soft rounded-2xl py-2 text-xs font-semibold"
                 >
                   <span>{profileError}</span>
                 </div>
@@ -910,25 +1364,19 @@ export default function ProfilePage() {
 
               <div className="flex items-center gap-4 pb-1">
                 {profileForm.avatarUrl ? (
-                  <div className="avatar">
-                    <div className="w-14 rounded-box border border-base-300">
-                      <img
-                        src={profileForm.avatarUrl}
-                        alt={profileForm.fullname || "Avatar"}
-                        className="h-full w-full object-cover"
-                      />
-                    </div>
-                  </div>
+                  <img
+                    src={profileForm.avatarUrl}
+                    alt={profileForm.fullname || "Avatar"}
+                    className="h-16 w-16 rounded-2xl border border-base-300 object-cover"
+                  />
                 ) : (
-                  <div className="avatar avatar-placeholder">
-                    <div className="w-14 rounded-box bg-primary/10 text-primary">
-                      <User className="h-7 w-7" />
-                    </div>
+                  <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                    <User className="h-7 w-7" />
                   </div>
                 )}
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="btn btn-outline btn-xs cursor-pointer gap-1.5">
+                  <label className="btn btn-outline btn-xs h-8 cursor-pointer gap-1.5 rounded-full px-3">
                     <Upload className="h-3.5 w-3.5" />
                     {uploadingAvatar ? "Mengunggah..." : "Ubah Foto"}
                     <input
@@ -947,9 +1395,12 @@ export default function ProfilePage() {
                     <button
                       type="button"
                       onClick={() =>
-                        setProfileForm((prev) => ({ ...prev, avatarUrl: null }))
+                        setProfileForm((prev) => ({
+                          ...prev,
+                          avatarUrl: null,
+                        }))
                       }
-                      className="btn btn-ghost btn-xs text-error"
+                      className="btn btn-ghost btn-xs rounded-full text-error"
                     >
                       Hapus Foto
                     </button>
@@ -958,28 +1409,38 @@ export default function ProfilePage() {
               </div>
 
               <fieldset className="fieldset">
-                <legend className="fieldset-legend text-xs">Nama Lengkap</legend>
+                <legend className="fieldset-legend text-xs font-bold">
+                  Nama Lengkap
+                </legend>
                 <input
                   type="text"
                   required
                   value={profileForm.fullname}
                   onChange={(e) =>
-                    setProfileForm({ ...profileForm, fullname: e.target.value })
+                    setProfileForm({
+                      ...profileForm,
+                      fullname: e.target.value,
+                    })
                   }
-                  className="input input-bordered input-sm w-full"
+                  className="input input-bordered w-full rounded-xl"
                 />
               </fieldset>
 
               <fieldset className="fieldset">
-                <legend className="fieldset-legend text-xs">Username</legend>
+                <legend className="fieldset-legend text-xs font-bold">
+                  Username
+                </legend>
                 <input
                   type="text"
                   required
                   value={profileForm.username}
                   onChange={(e) =>
-                    setProfileForm({ ...profileForm, username: e.target.value })
+                    setProfileForm({
+                      ...profileForm,
+                      username: e.target.value,
+                    })
                   }
-                  className="input input-bordered input-sm w-full"
+                  className="input input-bordered w-full rounded-xl"
                 />
                 <p className="label text-xs text-base-content/50">
                   Minimal 4 karakter (huruf, angka, atau underscore).
@@ -987,7 +1448,9 @@ export default function ProfilePage() {
               </fieldset>
 
               <fieldset className="fieldset">
-                <legend className="fieldset-legend text-xs">Email</legend>
+                <legend className="fieldset-legend text-xs font-bold">
+                  Email
+                </legend>
                 <input
                   type="email"
                   required
@@ -995,7 +1458,7 @@ export default function ProfilePage() {
                   onChange={(e) =>
                     setProfileForm({ ...profileForm, email: e.target.value })
                   }
-                  className="input input-bordered input-sm w-full"
+                  className="input input-bordered w-full rounded-xl"
                 />
               </fieldset>
 
@@ -1003,22 +1466,22 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => setProfileModalOpen(false)}
-                  className="btn btn-ghost btn-sm"
+                  className="btn btn-ghost btn-sm rounded-full"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={savingProfile || uploadingAvatar}
-                  className="btn btn-primary btn-sm"
+                  className="btn btn-primary btn-sm rounded-full px-5 font-bold"
                 >
-                  {savingProfile ? "Menyimpan..." : "Simpan Profil"}
+                  {savingProfile ? "Menyimpan..." : "Simpan Perubahan"}
                 </button>
               </div>
             </form>
           </div>
           <div
-            className="modal-backdrop bg-black/40"
+            className="modal-backdrop bg-neutral/50 backdrop-blur-xs"
             onClick={() => setProfileModalOpen(false)}
           />
         </div>
@@ -1027,9 +1490,9 @@ export default function ProfilePage() {
       {/* Add / Edit Address Modal */}
       {addressModalOpen && (
         <div className="modal modal-open">
-          <div className="modal-box max-w-md">
+          <div className="modal-box max-w-lg rounded-3xl">
             <div className="flex items-center justify-between border-b border-base-200 pb-3">
-              <h3 className="text-lg font-bold">
+              <h3 className="text-lg font-extrabold">
                 {editingAddressId !== null
                   ? "Edit Alamat"
                   : "Tambah Alamat Baru"}
@@ -1037,7 +1500,7 @@ export default function ProfilePage() {
               <button
                 type="button"
                 onClick={closeAddressModal}
-                className="btn btn-ghost btn-square btn-sm"
+                className="btn btn-ghost btn-circle btn-sm"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1045,13 +1508,18 @@ export default function ProfilePage() {
 
             <form onSubmit={handleSaveAddress} className="mt-4 space-y-3">
               {addrError && (
-                <div role="alert" className="alert alert-error alert-soft py-2 text-xs">
+                <div
+                  role="alert"
+                  className="alert alert-error alert-soft rounded-2xl py-2 text-xs font-semibold"
+                >
                   <span>{addrError}</span>
                 </div>
               )}
               <div className="grid grid-cols-2 gap-3">
                 <fieldset className="fieldset">
-                  <legend className="fieldset-legend text-xs">Label</legend>
+                  <legend className="fieldset-legend text-xs font-bold">
+                    Label Alamat
+                  </legend>
                   <input
                     type="text"
                     required
@@ -1060,12 +1528,14 @@ export default function ProfilePage() {
                       setAddrForm({ ...addrForm, label: e.target.value })
                     }
                     placeholder="Rumah / Kantor"
-                    className="input input-bordered input-sm w-full"
+                    className="input input-bordered input-sm w-full rounded-xl"
                   />
                 </fieldset>
 
                 <fieldset className="fieldset">
-                  <legend className="fieldset-legend text-xs">No. Telepon</legend>
+                  <legend className="fieldset-legend text-xs font-bold">
+                    No. Telepon
+                  </legend>
                   <input
                     type="text"
                     required
@@ -1074,27 +1544,34 @@ export default function ProfilePage() {
                       setAddrForm({ ...addrForm, phone: e.target.value })
                     }
                     placeholder="08123456789"
-                    className="input input-bordered input-sm w-full"
+                    className="input input-bordered input-sm w-full rounded-xl"
                   />
                 </fieldset>
               </div>
 
               <fieldset className="fieldset">
-                <legend className="fieldset-legend text-xs">Nama Penerima</legend>
+                <legend className="fieldset-legend text-xs font-bold">
+                  Nama Penerima
+                </legend>
                 <input
                   type="text"
                   required
                   value={addrForm.recipientName}
                   onChange={(e) =>
-                    setAddrForm({ ...addrForm, recipientName: e.target.value })
+                    setAddrForm({
+                      ...addrForm,
+                      recipientName: e.target.value,
+                    })
                   }
-                  className="input input-bordered input-sm w-full"
+                  className="input input-bordered input-sm w-full rounded-xl"
                 />
               </fieldset>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <fieldset className="fieldset">
-                  <legend className="fieldset-legend text-xs">Provinsi</legend>
+                  <legend className="fieldset-legend text-xs font-bold">
+                    Provinsi
+                  </legend>
                   <select
                     required
                     value={addrForm.province}
@@ -1105,7 +1582,7 @@ export default function ProfilePage() {
                         city: "",
                       })
                     }
-                    className="select select-bordered select-sm w-full"
+                    className="select select-bordered select-sm w-full rounded-xl"
                   >
                     <option value="" disabled>
                       Pilih Provinsi
@@ -1119,7 +1596,7 @@ export default function ProfilePage() {
                 </fieldset>
 
                 <fieldset className="fieldset">
-                  <legend className="fieldset-legend text-xs">
+                  <legend className="fieldset-legend text-xs font-bold">
                     Kota/Kabupaten
                   </legend>
                   <select
@@ -1129,7 +1606,7 @@ export default function ProfilePage() {
                     onChange={(e) =>
                       setAddrForm({ ...addrForm, city: e.target.value })
                     }
-                    className="select select-bordered select-sm w-full"
+                    className="select select-bordered select-sm w-full rounded-xl"
                   >
                     <option value="" disabled>
                       {addrForm.province
@@ -1153,7 +1630,9 @@ export default function ProfilePage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <fieldset className="fieldset">
-                  <legend className="fieldset-legend text-xs">Kecamatan</legend>
+                  <legend className="fieldset-legend text-xs font-bold">
+                    Kecamatan
+                  </legend>
                   <input
                     type="text"
                     required
@@ -1162,12 +1641,14 @@ export default function ProfilePage() {
                       setAddrForm({ ...addrForm, district: e.target.value })
                     }
                     placeholder="Kebayoran Baru"
-                    className="input input-bordered input-sm w-full"
+                    className="input input-bordered input-sm w-full rounded-xl"
                   />
                 </fieldset>
 
                 <fieldset className="fieldset">
-                  <legend className="fieldset-legend text-xs">Kode Pos</legend>
+                  <legend className="fieldset-legend text-xs font-bold">
+                    Kode Pos
+                  </legend>
                   <input
                     type="text"
                     required
@@ -1176,14 +1657,14 @@ export default function ProfilePage() {
                       setAddrForm({ ...addrForm, postalCode: e.target.value })
                     }
                     placeholder="12190"
-                    className="input input-bordered input-sm w-full"
+                    className="input input-bordered input-sm w-full rounded-xl"
                   />
                 </fieldset>
               </div>
 
               <fieldset className="fieldset">
-                <legend className="fieldset-legend text-xs">
-                  Alamat Lengkap & Patokan
+                <legend className="fieldset-legend text-xs font-bold">
+                  Alamat Lengkap &amp; Patokan
                 </legend>
                 <textarea
                   rows={2}
@@ -1193,12 +1674,12 @@ export default function ProfilePage() {
                     setAddrForm({ ...addrForm, addressLine: e.target.value })
                   }
                   placeholder="Jl. Sudirman No. 12, RT 01/RW 02 (patokan: depan masjid)"
-                  className="textarea textarea-bordered textarea-sm w-full"
+                  className="textarea textarea-bordered textarea-sm w-full rounded-xl"
                 />
               </fieldset>
 
               <fieldset className="fieldset">
-                <legend className="fieldset-legend text-xs">
+                <legend className="fieldset-legend text-xs font-bold">
                   Link Google Maps (Opsional)
                 </legend>
                 <input
@@ -1208,11 +1689,8 @@ export default function ProfilePage() {
                     setAddrForm({ ...addrForm, mapsUrl: e.target.value })
                   }
                   placeholder="https://maps.app.goo.gl/..."
-                  className="input input-bordered input-sm w-full"
+                  className="input input-bordered input-sm w-full rounded-xl"
                 />
-                <p className="label text-xs text-base-content/50">
-                  Tempel link Bagikan Lokasi dari Google Maps untuk membantu kurir.
-                </p>
               </fieldset>
 
               <label className="label cursor-pointer justify-start gap-2.5 p-0 pt-1">
@@ -1222,23 +1700,25 @@ export default function ProfilePage() {
                   onChange={(e) =>
                     setAddrForm({ ...addrForm, isDefault: e.target.checked })
                   }
-                  className="checkbox checkbox-primary checkbox-sm"
+                  className="checkbox checkbox-primary checkbox-sm rounded-md"
                 />
-                <span className="text-sm">Jadikan alamat utama</span>
+                <span className="text-sm font-medium">
+                  Jadikan alamat pengiriman utama
+                </span>
               </label>
 
               <div className="modal-action">
                 <button
                   type="button"
                   onClick={closeAddressModal}
-                  className="btn btn-ghost btn-sm"
+                  className="btn btn-ghost btn-sm rounded-full"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={savingAddr}
-                  className="btn btn-primary btn-sm"
+                  className="btn btn-primary btn-sm rounded-full px-5 font-bold"
                 >
                   {savingAddr
                     ? "Menyimpan..."
@@ -1250,7 +1730,7 @@ export default function ProfilePage() {
             </form>
           </div>
           <div
-            className="modal-backdrop bg-black/40"
+            className="modal-backdrop bg-neutral/50 backdrop-blur-xs"
             onClick={closeAddressModal}
           />
         </div>
@@ -1259,29 +1739,30 @@ export default function ProfilePage() {
       {/* Verified Review Modal */}
       {reviewTarget && (
         <div className="modal modal-open">
-          <div className="modal-box max-w-md">
+          <div className="modal-box max-w-md rounded-3xl">
             <div className="flex items-center justify-between border-b border-base-200 pb-3">
               <div>
-                <h3 className="text-lg font-bold">Ulas Produk</h3>
+                <h3 className="text-lg font-extrabold">Beri Ulasan Produk</h3>
                 <p className="text-xs text-base-content/60">
-                  {reviewTarget.productName} • Order #{reviewTarget.orderId}
+                  {reviewTarget.productName} &bull; Pesanan #
+                  {reviewTarget.orderId}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setReviewTarget(null)}
-                className="btn btn-ghost btn-square btn-sm"
+                className="btn btn-ghost btn-circle btn-sm"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <form onSubmit={handleSubmitReview} className="mt-4 space-y-4">
-              <div className="space-y-1.5">
-                <span className="text-xs font-semibold uppercase tracking-wider text-base-content/70">
-                  Rating Anda
+              <div className="rounded-2xl bg-base-200/60 p-4 text-center">
+                <span className="block text-xs font-bold uppercase tracking-wider text-base-content/55">
+                  Kepuasan Anda
                 </span>
-                <div className="flex items-center gap-1.5">
+                <div className="mt-2 flex items-center justify-center gap-1.5">
                   {[1, 2, 3, 4, 5].map((star) => (
                     <button
                       key={star}
@@ -1289,11 +1770,11 @@ export default function ProfilePage() {
                       onClick={() =>
                         setReviewTarget({ ...reviewTarget, rating: star })
                       }
-                      className="btn btn-ghost btn-square btn-sm"
+                      className="btn btn-ghost btn-circle btn-sm"
                       aria-label={`Bintang ${star}`}
                     >
                       <Star
-                        className={`h-6 w-6 ${
+                        className={`h-7 w-7 transition ${
                           star <= reviewTarget.rating
                             ? "fill-warning text-warning"
                             : "text-base-300"
@@ -1301,15 +1782,15 @@ export default function ProfilePage() {
                       />
                     </button>
                   ))}
-                  <span className="ml-2 text-sm font-bold">
-                    {reviewTarget.rating} / 5
-                  </span>
                 </div>
+                <span className="mt-1 inline-block text-xs font-extrabold text-warning">
+                  {reviewTarget.rating} dari 5 Bintang
+                </span>
               </div>
 
               <fieldset className="fieldset">
-                <legend className="fieldset-legend text-xs">
-                  Komentar (Opsional)
+                <legend className="fieldset-legend text-xs font-bold">
+                  Ceritakan Pengalaman Anda (Opsional)
                 </legend>
                 <textarea
                   rows={3}
@@ -1321,8 +1802,8 @@ export default function ProfilePage() {
                       comment: e.target.value,
                     })
                   }
-                  placeholder="Bagaimana kualitas produk ini?"
-                  className="textarea textarea-bordered w-full text-sm"
+                  placeholder="Kualitas bahan nyaman, ukuran pas, pengiriman cepat..."
+                  className="textarea textarea-bordered w-full rounded-2xl text-sm"
                 />
               </fieldset>
 
@@ -1330,22 +1811,22 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => setReviewTarget(null)}
-                  className="btn btn-ghost btn-sm"
+                  className="btn btn-ghost btn-sm rounded-full"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={savingReview}
-                  className="btn btn-primary btn-sm"
+                  className="btn btn-primary btn-sm rounded-full px-5 font-bold"
                 >
-                  {savingReview ? "Mengirim..." : "Kirim Ulasan"}
+                  {savingReview ? "Mengirim..." : "Publikasikan Ulasan"}
                 </button>
               </div>
             </form>
           </div>
           <div
-            className="modal-backdrop bg-black/40"
+            className="modal-backdrop bg-neutral/50 backdrop-blur-xs"
             onClick={() => setReviewTarget(null)}
           />
         </div>
@@ -1353,5 +1834,33 @@ export default function ProfilePage() {
 
       <Footer />
     </div>
+  );
+}
+
+function ProfileTabBridge() {
+  const searchParams = useSearchParams();
+  const rawTab = searchParams.get("tab");
+  const initialTab: MemberTab =
+    rawTab === "addresses" || rawTab === "account" ? rawTab : "orders";
+
+  return <ProfileMemberContent key={initialTab} initialTab={initialTab} />;
+}
+
+export default function ProfilePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen flex-col bg-base-200">
+          <Navbar />
+          <div className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-10 sm:px-6 lg:px-8">
+            <div className="skeleton h-44 w-full rounded-3xl" />
+            <div className="skeleton h-80 w-full rounded-3xl" />
+          </div>
+          <Footer />
+        </div>
+      }
+    >
+      <ProfileTabBridge />
+    </Suspense>
   );
 }
