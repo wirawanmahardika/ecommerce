@@ -13,4 +13,8 @@ export {
   type VoucherRecord,
 } from "./service";
 
-export { validateVoucherSchema, voucherSchema } from "./validators";
+export {
+  updateVoucherSchema,
+  validateVoucherSchema,
+  voucherSchema,
+} from "./validators";

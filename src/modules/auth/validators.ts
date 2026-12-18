@@ -1,16 +1,25 @@
 import { z } from "zod";
 
 export const signupSchema = z.object({
-  fullname: z.string().min(2, "Nama lengkap minimal 2 karakter").max(255),
+  fullname: z
+    .string()
+    .trim()
+    .min(2, "Nama lengkap minimal 2 karakter")
+    .max(255, "Nama lengkap maksimal 255 karakter"),
   username: z
     .string()
+    .trim()
     .min(4, "Username minimal 4 karakter")
     .max(50, "Username maksimal 50 karakter")
     .regex(
       /^[a-zA-Z0-9_]+$/,
       "Username hanya boleh huruf, angka, dan underscore"
     ),
-  email: z.string().email("Format email tidak valid"),
+  email: z
+    .string()
+    .trim()
+    .email("Format email tidak valid")
+    .max(255, "Email maksimal 255 karakter"),
   password: z
     .string()
     .min(8, "Password minimal 8 karakter")
@@ -19,13 +28,33 @@ export const signupSchema = z.object({
 });
 
 export const loginSchema = z.object({
-  identifier: z.string().min(1, "Username atau email wajib diisi"),
+  identifier: z
+    .string()
+    .trim()
+    .min(1, "Username atau email wajib diisi")
+    .max(255, "Username atau email maksimal 255 karakter"),
   password: z.string().min(1, "Password wajib diisi"),
 });
 
 export const updateProfileSchema = z.object({
-  fullname: z.string().min(2).max(255),
-  username: z.string().min(4).max(50),
-  email: z.string().email(),
-  avatarUrl: z.string().nullable().optional(),
+  fullname: z
+    .string()
+    .trim()
+    .min(2, "Nama lengkap minimal 2 karakter")
+    .max(255, "Nama lengkap maksimal 255 karakter"),
+  username: z
+    .string()
+    .trim()
+    .min(4, "Username minimal 4 karakter")
+    .max(50, "Username maksimal 50 karakter")
+    .regex(
+      /^[a-zA-Z0-9_]+$/,
+      "Username hanya boleh huruf, angka, dan underscore"
+    ),
+  email: z
+    .string()
+    .trim()
+    .email("Format email tidak valid")
+    .max(255, "Email maksimal 255 karakter"),
+  avatarUrl: z.string().trim().nullable().optional(),
 });

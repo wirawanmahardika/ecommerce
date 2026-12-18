@@ -3,7 +3,7 @@ import { requireAdmin } from "@/src/modules/auth";
 import {
   deleteVoucher,
   updateVoucher,
-  voucherSchema,
+  updateVoucherSchema,
 } from "@/src/modules/vouchers";
 import { fail, handleApiError, ok } from "@/src/shared/lib/response";
 
@@ -22,7 +22,7 @@ export async function PATCH(
     }
 
     const body = await req.json();
-    const parsed = voucherSchema.partial().safeParse(body);
+    const parsed = updateVoucherSchema.safeParse(body);
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "Data tidak valid", 400);
     }
