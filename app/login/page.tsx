@@ -51,7 +51,7 @@ export default function LoginPage() {
   return (
     <div className="grid min-h-screen grid-cols-1 bg-base-100 lg:grid-cols-12">
       {/* Left Editorial Brand Showcase */}
-      <div className="relative hidden flex-col justify-between overflow-hidden bg-linear-to-br from-neutral via-teal-950 to-neutral p-12 text-neutral-content lg:col-span-6 lg:flex">
+      <div className="relative hidden flex-col justify-between overflow-hidden bg-linear-to-br from-neutral via-stone-900 to-neutral p-12 text-neutral-content lg:col-span-6 lg:flex">
         <div className="pointer-events-none absolute -top-24 -left-24 h-80 w-80 rounded-full bg-primary/25 blur-3xl" />
         <div className="pointer-events-none absolute right-0 bottom-0 h-96 w-96 rounded-full bg-accent/15 blur-3xl" />
 

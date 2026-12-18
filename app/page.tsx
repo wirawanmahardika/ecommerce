@@ -39,7 +39,7 @@ export default function HomePage() {
     fetch("/api/categories")
       .then((r) => r.json())
       .then((j) => setCategories(j.data ?? []))
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => setLoadingCats(false));
 
     Promise.all([
@@ -50,7 +50,7 @@ export default function HomePage() {
         setFeatured(featJson?.data ?? []);
         setLatest((latestJson?.data ?? []).slice(0, 8));
       })
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => setLoadingProducts(false));
   }, []);
 
@@ -61,10 +61,10 @@ export default function HomePage() {
       <Navbar />
 
       {/* Editorial Bento Hero */}
-      <section className="relative overflow-hidden bg-linear-to-br from-neutral via-teal-950 to-neutral text-neutral-content">
+      <section className="relative overflow-hidden bg-linear-to-br from-neutral via-stone-900 to-neutral text-neutral-content">
         {/* Ambient Mesh Accents */}
         <div className="pointer-events-none absolute -top-24 -left-24 h-96 w-96 rounded-full bg-primary/25 blur-3xl" />
-        <div className="pointer-events-none absolute right-0 bottom-0 h-112 w-112 rounded-full bg-accent/15 blur-3xl" />
+        <div className="pointer-events-none absolute right-0 bottom-0 h-112 w-md rounded-full bg-accent/15 blur-3xl" />
 
         <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-4 pt-12 pb-20 sm:px-6 lg:grid-cols-12 lg:gap-10 lg:px-8 lg:pt-18 lg:pb-28">
           {/* Left Editorial Copy */}
@@ -367,7 +367,7 @@ export default function HomePage() {
 
       {/* Promo Voucher & Checkout Callout Banner */}
       <section className="mx-auto w-full max-w-7xl px-4 pt-6 pb-18 sm:px-6 lg:px-8">
-        <div className="relative overflow-hidden rounded-3xl bg-linear-to-r from-primary to-teal-900 p-8 text-primary-content shadow-xl sm:p-12">
+        <div className="relative overflow-hidden rounded-3xl bg-linear-to-r from-primary to-neutral p-8 text-primary-content shadow-xl sm:p-12">
           <div className="pointer-events-none absolute -top-16 -right-16 h-64 w-64 rounded-full bg-accent/25 blur-3xl" />
           <div className="relative z-10 flex flex-col items-start justify-between gap-6 md:flex-row md:items-center">
             <div className="max-w-xl space-y-2">

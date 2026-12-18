@@ -230,7 +230,7 @@ export default function AdminLayoutShell({
                     <span className="block text-base font-extrabold leading-tight tracking-tight">
                       {settings.storeName}
                     </span>
-                    <span className="block text-[10px] font-bold uppercase tracking-widest text-primary">
+                    <span className="block text-[10px] font-bold uppercase tracking-widest text-accent">
                       Admin Workspace
                     </span>
                   </div>

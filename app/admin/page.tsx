@@ -282,7 +282,7 @@ export default function AdminOverviewPage() {
                       style={{ height: `${heightPct}%` }}
                       className={`w-full max-w-11 rounded-t-xl transition-all duration-300 ${
                         day.revenue > 0
-                          ? "bg-linear-to-t from-primary to-teal-500 shadow-xs group-hover:brightness-110"
+                          ? "bg-linear-to-t from-primary to-accent shadow-xs group-hover:brightness-110"
                           : "bg-base-300"
                       }`}
                     />

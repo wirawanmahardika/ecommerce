@@ -578,7 +578,7 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
         ) : (
           <div className="space-y-6">
             {/* Editorial Member Header Card */}
-            <section className="relative overflow-hidden rounded-3xl bg-linear-to-br from-neutral via-teal-950 to-neutral p-6 text-neutral-content shadow-lg sm:p-8">
+            <section className="relative overflow-hidden rounded-3xl bg-linear-to-br from-neutral via-stone-900 to-neutral p-6 text-neutral-content shadow-lg sm:p-8">
               <div className="pointer-events-none absolute -top-20 -right-20 h-64 w-64 rounded-full bg-primary/25 blur-3xl" />
               <div className="relative z-10 flex flex-col justify-between gap-6 md:flex-row md:items-center">
                 <div className="flex items-center gap-4 sm:gap-5">

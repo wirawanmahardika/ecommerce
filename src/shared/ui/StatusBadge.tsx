@@ -40,7 +40,7 @@ export default function StatusBadge({ status }: { status: string }) {
   const meta = STATUS_META[status];
   if (!meta) {
     return (
-      <span className="badge badge-soft badge-ghost badge-sm font-semibold capitalize">
+      <span className="badge badge-ghost badge-sm font-semibold capitalize">
         {status}
       </span>
     );
