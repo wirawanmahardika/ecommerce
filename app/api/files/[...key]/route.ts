@@ -9,17 +9,14 @@ import {
   getPresignedFileUrl,
   getPublicFileUrl,
   getS3Client,
+  IMAGE_MIME_EXTENSIONS,
+  isUploadFolder,
+  PRIVATE_UPLOAD_FOLDERS,
 } from "@/src/shared/lib/s3";
 
-const ALLOWED_FOLDERS = new Set([
-  "products",
-  "categories",
-  "brands",
-  "avatars",
-  "payments",
-  "returns",
-  "store",
-]);
+const ALLOWED_RESPONSE_MIMES = new Set<string>(
+  Object.keys(IMAGE_MIME_EXTENSIONS)
+);
 
 export async function GET(
   req: NextRequest,
@@ -29,18 +26,20 @@ export async function GET(
     const { key } = await context.params;
     if (
       key.length < 2 ||
-      key.some((seg) => !seg || seg === "." || seg === ".." || seg.includes("\\"))
+      key.some(
+        (seg) => !seg || seg === "." || seg === ".." || seg.includes("\\")
+      )
     ) {
       return new NextResponse("Invalid file key", { status: 400 });
     }
 
     const folder = key[0];
-    if (!ALLOWED_FOLDERS.has(folder)) {
+    if (!isUploadFolder(folder)) {
       return new NextResponse("File not found", { status: 404 });
     }
 
     const objectKey = key.join("/");
-    const isPrivateFile = folder === "payments" || folder === "returns";
+    const isPrivateFile = PRIVATE_UPLOAD_FOLDERS.has(folder);
 
     if (isPrivateFile) {
       const auth = await requireAnyActor();
@@ -94,12 +93,18 @@ export async function GET(
       return new NextResponse("File not found", { status: 404 });
     }
 
-    const bytes = await s3File.bytes();
     const stat = await s3File.stat();
+    const safeContentType =
+      stat.type && ALLOWED_RESPONSE_MIMES.has(stat.type)
+        ? stat.type
+        : "application/octet-stream";
 
-    return new NextResponse(new Uint8Array(bytes), {
+    return new NextResponse(s3File.stream(), {
       headers: {
-        "Content-Type": stat.type || "application/octet-stream",
+        "Content-Type": safeContentType,
+        "Content-Disposition": "inline",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
         "Cache-Control": isPrivateFile
           ? "private, no-store"
           : "public, max-age=31536000, immutable",

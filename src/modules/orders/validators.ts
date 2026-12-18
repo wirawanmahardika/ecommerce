@@ -1,6 +1,10 @@
 import { z } from "zod";
+import { INDONESIA_PROVINCES } from "@/src/modules/addresses/client";
 
 const MAX_PG_INT = 2_147_483_647;
+const VALID_PROVINCE_SET = new Set(
+  INDONESIA_PROVINCES.map((province) => province.toLowerCase())
+);
 
 export const paymentMethodSchema = z.enum(["cod", "transfer", "qris"]);
 
@@ -24,6 +28,10 @@ export const checkoutSchema = z
       .string()
       .trim()
       .max(100, "Nama provinsi maksimal 100 karakter")
+      .refine(
+        (val) => val === "" || VALID_PROVINCE_SET.has(val.toLowerCase()),
+        "Provinsi pengiriman tidak valid"
+      )
       .nullable()
       .optional(),
     shippingService: shippingServiceSchema.default("reguler"),
@@ -62,6 +70,7 @@ export const checkoutSchema = z
           .positive("ID item keranjang tidak valid")
           .max(MAX_PG_INT, "ID item keranjang tidak valid")
       )
+      .max(100, "Maksimal 100 item keranjang per checkout")
       .optional(),
     items: z
       .array(
@@ -82,9 +91,10 @@ export const checkoutSchema = z
             .number()
             .int("Kuantitas harus bilangan bulat")
             .positive("Kuantitas minimal 1")
-            .max(MAX_PG_INT, "Kuantitas melebihi batas maksimum"),
+            .max(999, "Kuantitas maksimal 999 per item"),
         })
       )
+      .max(50, "Maksimal 50 jenis produk per pesanan")
       .optional(),
   })
   .refine(

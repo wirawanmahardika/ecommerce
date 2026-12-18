@@ -1,4 +1,5 @@
 import { S3Client } from "bun";
+import sharp from "sharp";
 import { getServerEnv } from "./env";
 import { AppError } from "./response";
 
@@ -114,23 +115,52 @@ export function getPresignedFileUrl(key: string, expiresIn = 3600): string {
 }
 
 /**
+ * Memvalidasi & me-re-encode gambar menggunakan `sharp` untuk:
+ * - menghapus metadata EXIF/GPS,
+ * - memperbaiki orientasi otomatis,
+ * - menetralkan file polyglot / gambar rusak.
+ */
+async function sanitizeImageBuffer(
+  bytes: Uint8Array,
+  detectedMime: AllowedImageMime
+): Promise<{ data: Uint8Array; mime: AllowedImageMime }> {
+  try {
+    if (detectedMime === "image/gif") {
+      const sanitized = await sharp(bytes, { animated: true, limitInputPixels: 40_000_000 })
+        .gif()
+        .toBuffer();
+      return { data: new Uint8Array(sanitized), mime: "image/gif" };
+    }
+
+    const sanitized = await sharp(bytes, { limitInputPixels: 40_000_000 })
+      .rotate()
+      .webp({ quality: 85 })
+      .toBuffer();
+    return { data: new Uint8Array(sanitized), mime: "image/webp" };
+  } catch {
+    throw new AppError("Isi file gambar tidak valid atau rusak", 400);
+  }
+}
+
+/**
  * Mengunggah gambar ke S3. Tipe & ekstensi ditentukan dari magic bytes,
- * bukan dari nama file / `file.type` yang dikirim client.
+ * lalu di-re-encode agar bebas EXIF/GPS dan polyglot.
  */
 export async function uploadToS3(
   file: File,
   folder: UploadFolder
 ): Promise<{ key: string; url: string; mimeType: AllowedImageMime }> {
   const s3 = getS3Client();
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const mime = detectImageMime(bytes);
-  if (!mime) {
+  const rawBytes = new Uint8Array(await file.arrayBuffer());
+  const detectedMime = detectImageMime(rawBytes);
+  if (!detectedMime) {
     throw new AppError(
       "Isi file bukan gambar JPG, PNG, WebP, atau GIF yang valid",
       400
     );
   }
 
+  const { data: bytes, mime } = await sanitizeImageBuffer(rawBytes, detectedMime);
   const key = `${folder}/${Bun.randomUUIDv7()}.${IMAGE_MIME_EXTENSIONS[mime]}`;
 
   await s3.write(key, bytes, { type: mime });

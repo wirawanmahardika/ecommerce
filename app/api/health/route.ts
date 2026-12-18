@@ -6,7 +6,6 @@ import { getS3Client } from "@/src/shared/lib/s3";
 interface CheckResult {
   status: "ok" | "error";
   latencyMs: number;
-  error?: string;
 }
 
 const CHECK_TIMEOUT_MS = 3000;
@@ -18,7 +17,8 @@ async function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
       promise,
       new Promise<never>((_, reject) => {
         timer = setTimeout(
-          () => reject(new Error(`${label} timeout after ${CHECK_TIMEOUT_MS}ms`)),
+          () =>
+            reject(new Error(`${label} timeout after ${CHECK_TIMEOUT_MS}ms`)),
           CHECK_TIMEOUT_MS
         );
       }),
@@ -37,10 +37,10 @@ async function checkDatabase(): Promise<CheckResult> {
       latencyMs: Math.round(performance.now() - start),
     };
   } catch (err) {
+    console.error("[Health:Database]", err);
     return {
       status: "error",
       latencyMs: Math.round(performance.now() - start),
-      error: err instanceof Error ? err.message : "Database connection failed",
     };
   }
 }
@@ -55,10 +55,10 @@ async function checkStorage(): Promise<CheckResult> {
       latencyMs: Math.round(performance.now() - start),
     };
   } catch (err) {
+    console.error("[Health:Storage]", err);
     return {
       status: "error",
       latencyMs: Math.round(performance.now() - start),
-      error: err instanceof Error ? err.message : "Storage connection failed",
     };
   }
 }
@@ -82,12 +82,11 @@ export async function GET() {
         overallStatus === "ok"
           ? "Service is healthy"
           : overallStatus === "degraded"
-            ? "Service is degraded (storage unavailable)"
+            ? "Service is degraded"
             : "Service is unhealthy",
       data: {
         status: overallStatus,
         timestamp: new Date().toISOString(),
-        uptimeSeconds: Math.floor(process.uptime()),
         checks: {
           database,
           storage,

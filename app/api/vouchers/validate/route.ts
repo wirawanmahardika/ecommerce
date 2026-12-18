@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireAuth } from "@/src/modules/auth";
+import { checkRateLimits } from "@/src/modules/rate-limit";
 import {
   validateVoucherForSubtotal,
   validateVoucherSchema,
@@ -11,6 +12,16 @@ export async function POST(req: NextRequest) {
   if (auth.error) return auth.error;
 
   try {
+    const limited = await checkRateLimits([
+      {
+        scope: "voucher_chk",
+        identifier: auth.user.id,
+        limit: 20,
+        windowSeconds: 15 * 60,
+      },
+    ]);
+    if (limited) return limited;
+
     const body = await req.json();
     const parsed = validateVoucherSchema.safeParse(body);
     if (!parsed.success) {

@@ -7,6 +7,7 @@ import {
   orderStatusSchema,
   paymentStatusSchema,
 } from "@/src/modules/orders";
+import { checkRateLimits } from "@/src/modules/rate-limit";
 import {
   fail,
   handleApiError,
@@ -56,6 +57,16 @@ export async function POST(req: NextRequest) {
   if (auth.error) return auth.error;
 
   try {
+    const limited = await checkRateLimits([
+      {
+        scope: "order_create",
+        identifier: auth.user.id,
+        limit: 10,
+        windowSeconds: 10 * 60,
+      },
+    ]);
+    if (limited) return limited;
+
     const body = await req.json();
     const parsed = checkoutSchema.safeParse(body);
     if (!parsed.success) {

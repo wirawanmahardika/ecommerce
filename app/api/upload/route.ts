@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireAdmin, requireAnyActor } from "@/src/modules/auth";
 import { uploadMedia } from "@/src/modules/media";
+import { checkRateLimits } from "@/src/modules/rate-limit";
 import { fail, handleApiError, ok } from "@/src/shared/lib/response";
 import {
   IMAGE_MIME_EXTENSIONS,
@@ -34,6 +35,18 @@ export async function POST(req: NextRequest) {
       ? await requireAnyActor()
       : await requireAdmin();
     if (auth.error) return auth.error;
+
+    if (auth.user.role !== "admin") {
+      const limited = await checkRateLimits([
+        {
+          scope: "upload_user",
+          identifier: auth.user.id,
+          limit: 30,
+          windowSeconds: 10 * 60,
+        },
+      ]);
+      if (limited) return limited;
+    }
 
     if (!(file instanceof File) || file.size === 0) {
       return fail("File gambar wajib diunggah", 400);

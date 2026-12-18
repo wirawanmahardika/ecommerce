@@ -499,6 +499,26 @@ export async function createOrder(
       throw new AppError("Alamat pengiriman minimal 5 karakter", 400);
     }
 
+    const paymentMethod = input.paymentMethod ?? "cod";
+    if (paymentMethod === "cod") {
+      const [pendingCod] = await tx
+        .select({ total: count() })
+        .from(orders)
+        .where(
+          and(
+            eq(orders.userId, userId),
+            eq(orders.paymentMethod, "cod"),
+            eq(orders.status, "pending")
+          )
+        );
+      if (Number(pendingCod?.total ?? 0) >= 3) {
+        throw new AppError(
+          "Anda memiliki maksimal 3 pesanan COD yang masih menunggu diproses. Selesaikan atau batalkan pesanan sebelumnya terlebih dahulu.",
+          429
+        );
+      }
+    }
+
     let rawItems = input.items;
     const fromCart = !rawItems || rawItems.length === 0;
     const selectedCartIds =
@@ -577,7 +597,6 @@ export async function createOrder(
     const shippingServiceLabel = `${shippingQuote.serviceName} (${shippingQuote.courierLabel})`;
     const totalAmount = Math.max(0, subtotal - discountAmount) + shippingFee;
 
-    const paymentMethod = input.paymentMethod ?? "cod";
     const rawProofUrl =
       paymentMethod === "cod" ? null : input.paymentProofUrl?.trim() || null;
     const proofUrl = rawProofUrl
