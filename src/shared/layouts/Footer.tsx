@@ -53,7 +53,6 @@ function TiktokIcon({ className }: { className?: string }) {
 export default function Footer() {
   const { settings } = useStoreSettings();
   const whatsappHref = normalizeWhatsappHref(settings.whatsappNumber);
-  const year = new Date().getFullYear();
   const hasSocialLinks = Boolean(
     whatsappHref || settings.instagramUrl || settings.tiktokUrl
   );
@@ -168,7 +167,7 @@ export default function Footer() {
         </nav>
       </div>
       <div className="border-t border-neutral-content/10 py-4 text-center text-xs text-neutral-content/60">
-        &copy; {year} {settings.storeName}. All rights reserved.
+        &copy; 2026 {settings.storeName}. All rights reserved.
       </div>
     </footer>
   );
