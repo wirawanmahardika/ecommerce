@@ -1,6 +1,8 @@
 import { and, count, desc, eq, isNull } from "drizzle-orm";
+import type { Transporter } from "nodemailer";
 import { db, type DbExecutor } from "@/src/shared/db";
 import { isProduction } from "@/src/shared/lib/env";
+import { loadServerPackage } from "@/src/shared/lib/node-require";
 import { AppError } from "@/src/shared/lib/response";
 import { notifications } from "./schema";
 
@@ -24,55 +26,124 @@ export interface TransactionalEmailInput {
   html?: string;
 }
 
+const globalForMailer = globalThis as unknown as {
+  smtpTransporter: Transporter | undefined;
+};
+
+function getSmtpConfig() {
+  const user = process.env.SMTP_USER?.trim();
+  const pass = process.env.SMTP_PASS?.trim();
+  if (!user || !pass) return null;
+
+  const host = process.env.SMTP_HOST?.trim() || "smtp.gmail.com";
+  const rawPort = Number(process.env.SMTP_PORT?.trim() || "465");
+  const port = Number.isInteger(rawPort) && rawPort > 0 ? rawPort : 465;
+  const secure =
+    process.env.SMTP_SECURE != null
+      ? process.env.SMTP_SECURE === "true"
+      : port === 465;
+
+  return { host, port, secure, user, pass };
+}
+
+function getSmtpTransporter(): Transporter | null {
+  const cfg = getSmtpConfig();
+  if (!cfg) return null;
+
+  if (!globalForMailer.smtpTransporter) {
+    const nodemailer =
+      loadServerPackage<typeof import("nodemailer")>("nodemailer");
+    globalForMailer.smtpTransporter = nodemailer.createTransport({
+      host: cfg.host,
+      port: cfg.port,
+      secure: cfg.secure,
+      auth: {
+        user: cfg.user,
+        pass: cfg.pass,
+      },
+      connectionTimeout: 10_000,
+      socketTimeout: 15_000,
+    });
+  }
+
+  return globalForMailer.smtpTransporter;
+}
+
+function hasConfiguredEmailProvider(): boolean {
+  return Boolean(getSmtpConfig() || process.env.RESEND_API_KEY?.trim());
+}
+
 /**
- * Mengirim email transaksional melalui Resend jika RESEND_API_KEY dikonfigurasi.
- * Di lingkungan lokal tanpa API key, mencatat log agar alur tetap berjalan mulus.
- * Di production tanpa API key, melempar error agar token sensitif tidak bocor ke log.
+ * Mengirim email transaksional melalui:
+ * 1. SMTP (default Gmail: `smtp.gmail.com:465` dengan App Password) bila `SMTP_USER` & `SMTP_PASS` diset,
+ * 2. Resend API bila `RESEND_API_KEY` diset,
+ * 3. Log konsol di development (atau error 503 di production agar token sensitif tidak bocor ke log).
  */
 export async function sendTransactionalEmail(
   input: TransactionalEmailInput
-): Promise<{ delivered: boolean; provider: "resend" | "console" }> {
-  const apiKey = process.env.RESEND_API_KEY?.trim();
+): Promise<{ delivered: boolean; provider: "smtp" | "resend" | "console" }> {
+  const smtpCfg = getSmtpConfig();
   const fromEmail =
-    process.env.EMAIL_FROM?.trim() || "TokoSedia <no-reply@tokosedia.local>";
+    process.env.EMAIL_FROM?.trim() ||
+    (smtpCfg
+      ? `TokoSedia <${smtpCfg.user}>`
+      : "TokoSedia <no-reply@tokosedia.local>");
 
-  if (!apiKey) {
-    if (isProduction) {
-      console.error(
-        `[Email:Production] RESEND_API_KEY belum dikonfigurasi; email "${input.subject}" tidak terkirim.`
-      );
-      throw new AppError(
-        "Layanan email belum dikonfigurasi. Hubungi administrator.",
-        503
-      );
-    }
-
-    console.info(
-      `[Email:Console] To: ${input.to} | Subject: ${input.subject}\n${input.text}`
-    );
-    return { delivered: false, provider: "console" };
-  }
-
-  try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
+  if (smtpCfg) {
+    try {
+      const transporter = getSmtpTransporter()!;
+      await transporter.sendMail({
         from: fromEmail,
-        to: [input.to],
+        to: input.to,
         subject: input.subject,
         text: input.text,
         ...(input.html ? { html: input.html } : {}),
-      }),
-    });
-    return { delivered: res.ok, provider: "resend" };
-  } catch (err) {
-    console.error("[Email:Resend] Gagal mengirim email:", err);
-    return { delivered: false, provider: "resend" };
+      });
+      return { delivered: true, provider: "smtp" };
+    } catch (err) {
+      console.error("[Email:SMTP] Gagal mengirim email:", err);
+      return { delivered: false, provider: "smtp" };
+    }
   }
+
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  if (apiKey) {
+    try {
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: fromEmail,
+          to: [input.to],
+          subject: input.subject,
+          text: input.text,
+          ...(input.html ? { html: input.html } : {}),
+        }),
+      });
+      return { delivered: res.ok, provider: "resend" };
+    } catch (err) {
+      console.error("[Email:Resend] Gagal mengirim email:", err);
+      return { delivered: false, provider: "resend" };
+    }
+  }
+
+  if (isProduction) {
+    console.error(
+      `[Email:Production] SMTP_USER/SMTP_PASS (atau RESEND_API_KEY) belum dikonfigurasi; email "${input.subject}" tidak terkirim.`
+    );
+    throw new AppError(
+      "Layanan email belum dikonfigurasi. Hubungi administrator.",
+      503
+    );
+  }
+
+  console.info(
+    `[Email:Console] To: ${input.to} | Subject: ${input.subject}\n${input.text}`
+  );
+  return { delivered: false, provider: "console" };
 }
 
 function dispatchExternalNotificationHook(payload: {
@@ -112,7 +183,7 @@ function dispatchExternalNotificationHook(payload: {
     });
   }
 
-  if (payload.emailTo && process.env.RESEND_API_KEY?.trim()) {
+  if (payload.emailTo && hasConfiguredEmailProvider()) {
     queueMicrotask(() => {
       sendTransactionalEmail({
         to: payload.emailTo!,

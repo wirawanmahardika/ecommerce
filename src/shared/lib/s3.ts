@@ -1,5 +1,6 @@
 import { S3Client } from "bun";
 import { getServerEnv } from "./env";
+import { loadServerPackage } from "./node-require";
 import { AppError } from "./response";
 
 const globalForS3 = globalThis as unknown as {
@@ -124,7 +125,12 @@ async function sanitizeImageBuffer(
   detectedMime: AllowedImageMime
 ): Promise<{ data: Uint8Array; mime: AllowedImageMime }> {
   try {
-    const { default: sharp } = await import("sharp");
+    const sharpMod = loadServerPackage<
+      typeof import("sharp")["default"] & {
+        default?: typeof import("sharp")["default"];
+      }
+    >("sharp");
+    const sharp = sharpMod.default ?? sharpMod;
     if (detectedMime === "image/gif") {
       const sanitized = await sharp(bytes, {
         animated: true,

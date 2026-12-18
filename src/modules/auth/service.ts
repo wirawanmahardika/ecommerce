@@ -10,7 +10,6 @@ import {
   lt,
   or,
   SQL,
-  sql,
 } from "drizzle-orm";
 import { assertOwnedUploadUrl } from "@/src/modules/media";
 import { sendTransactionalEmail } from "@/src/modules/notifications";
@@ -364,7 +363,7 @@ export async function resetUserPassword(token: string, newPassword: string) {
         eq(authTokens.tokenHash, tokenHash),
         eq(authTokens.purpose, "password_reset"),
         isNull(authTokens.usedAt),
-        gt(authTokens.expiresAt, sql`now()`)
+        gt(authTokens.expiresAt, now)
       )
     )
     .limit(1);
@@ -488,7 +487,7 @@ export async function verifyUserEmail(token: string) {
         eq(authTokens.tokenHash, tokenHash),
         eq(authTokens.purpose, "email_verification"),
         isNull(authTokens.usedAt),
-        gt(authTokens.expiresAt, sql`now()`)
+        gt(authTokens.expiresAt, now)
       )
     )
     .limit(1);

@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { db } from "@/src/shared/db";
 import { fail } from "@/src/shared/lib/response";
@@ -44,7 +44,7 @@ export async function verifySessionToken(
       and(
         eq(sessions.tokenHash, tokenHash),
         isNull(sessions.revokedAt),
-        gt(sessions.expiresAt, sql`now()`)
+        gt(sessions.expiresAt, new Date())
       )
     )
     .limit(1);
@@ -76,7 +76,7 @@ export async function verifyAdminSessionToken(
       and(
         eq(adminSessions.tokenHash, tokenHash),
         isNull(adminSessions.revokedAt),
-        gt(adminSessions.expiresAt, sql`now()`)
+        gt(adminSessions.expiresAt, new Date())
       )
     )
     .limit(1);
