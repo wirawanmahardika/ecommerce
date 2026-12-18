@@ -50,6 +50,7 @@ export const products = pgTable(
     description: text("description"),
     price: integer("price").notNull(),
     stock: integer("stock").notNull().default(0),
+    weightGrams: integer("weight_grams").notNull().default(500),
     rating: numeric("rating", { precision: 2, scale: 1 }).default("5.0"),
     imageUrl: text("image_url"),
     isFeatured: boolean("is_featured").notNull().default(false),

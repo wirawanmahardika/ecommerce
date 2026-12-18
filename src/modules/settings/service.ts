@@ -2,6 +2,10 @@ import { eq } from "drizzle-orm";
 import { db, type DbExecutor } from "@/src/shared/db";
 import { cleanupReplacedS3Urls } from "@/src/shared/lib/s3";
 import {
+  normalizeShippingConfig,
+  type ShippingConfig,
+} from "@/src/shared/lib/shipping";
+import {
   DEFAULT_STORE_SETTINGS,
   type StoreSettingsData,
 } from "@/src/shared/lib/store-settings";
@@ -38,6 +42,7 @@ function mapRowToSettings(
     heroSubtitle: row.heroSubtitle,
     heroImageUrl: row.heroImageUrl ?? null,
     shippingFee: row.shippingFee,
+    shippingConfig: normalizeShippingConfig(row.shippingConfig, row.shippingFee),
     paymentExpiryHours: row.paymentExpiryHours,
     bankAccounts: Array.isArray(row.bankAccounts) ? row.bankAccounts : [],
     qrisMerchantName: row.qrisMerchantName,
@@ -68,6 +73,25 @@ export async function getStoreShippingFee(
     .limit(1);
 
   return row?.shippingFee ?? DEFAULT_STORE_SETTINGS.shippingFee;
+}
+
+export async function getStoreShippingConfig(
+  executor: DbExecutor = db
+): Promise<{ shippingFee: number; shippingConfig: ShippingConfig }> {
+  const [row] = await executor
+    .select({
+      shippingFee: storeSettings.shippingFee,
+      shippingConfig: storeSettings.shippingConfig,
+    })
+    .from(storeSettings)
+    .where(eq(storeSettings.id, SINGLETON_ID))
+    .limit(1);
+
+  const shippingFee = row?.shippingFee ?? DEFAULT_STORE_SETTINGS.shippingFee;
+  return {
+    shippingFee,
+    shippingConfig: normalizeShippingConfig(row?.shippingConfig, shippingFee),
+  };
 }
 
 export async function getStorePaymentExpiryHours(
@@ -112,7 +136,8 @@ export async function updateStoreSettings(
       heroTitle: input.heroTitle,
       heroSubtitle: input.heroSubtitle,
       heroImageUrl: input.heroImageUrl ?? null,
-      shippingFee: input.shippingFee,
+      shippingFee: input.shippingConfig.zoneRates.jawa_bali,
+      shippingConfig: input.shippingConfig,
       paymentExpiryHours: input.paymentExpiryHours,
       bankAccounts: input.bankAccounts,
       qrisMerchantName: input.qrisMerchantName,
@@ -142,6 +167,7 @@ export async function updateStoreSettings(
           heroSubtitle: values.heroSubtitle,
           heroImageUrl: values.heroImageUrl,
           shippingFee: values.shippingFee,
+          shippingConfig: values.shippingConfig,
           paymentExpiryHours: values.paymentExpiryHours,
           bankAccounts: values.bankAccounts,
           qrisMerchantName: values.qrisMerchantName,

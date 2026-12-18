@@ -4,6 +4,8 @@ const MAX_PG_INT = 2_147_483_647;
 
 export const paymentMethodSchema = z.enum(["cod", "transfer", "qris"]);
 
+export const shippingServiceSchema = z.enum(["hemat", "reguler", "express"]);
+
 export const paymentStatusSchema = z.enum([
   "unpaid",
   "waiting_verification",
@@ -14,6 +16,13 @@ export const paymentStatusSchema = z.enum([
 export const checkoutSchema = z
   .object({
     shippingAddress: z.string().trim().optional(),
+    shippingProvince: z
+      .string()
+      .trim()
+      .max(100, "Nama provinsi maksimal 100 karakter")
+      .nullable()
+      .optional(),
+    shippingService: shippingServiceSchema.default("reguler"),
     addressId: z.coerce
       .number()
       .int()
@@ -101,6 +110,40 @@ export const validatePaymentSchema = z.object({
     .string()
     .trim()
     .max(300, "Catatan maksimal 300 karakter")
+    .nullable()
+    .optional(),
+});
+
+export const orderReturnTypeSchema = z.enum(["return_refund", "refund_only"]);
+
+export const orderReturnStatusSchema = z.enum([
+  "requested",
+  "approved",
+  "rejected",
+  "refunded",
+]);
+
+export const createOrderReturnSchema = z.object({
+  type: orderReturnTypeSchema.default("return_refund"),
+  reason: z
+    .string()
+    .trim()
+    .min(3, "Pilih atau isi alasan retur minimal 3 karakter")
+    .max(120, "Alasan retur maksimal 120 karakter"),
+  description: z
+    .string()
+    .trim()
+    .min(10, "Jelaskan kendala minimal 10 karakter")
+    .max(1000, "Deskripsi kendala maksimal 1000 karakter"),
+  evidenceUrl: z.string().trim().nullable().optional(),
+});
+
+export const updateOrderReturnSchema = z.object({
+  status: z.enum(["approved", "rejected", "refunded"]),
+  adminNote: z
+    .string()
+    .trim()
+    .max(500, "Catatan admin maksimal 500 karakter")
     .nullable()
     .optional(),
 });

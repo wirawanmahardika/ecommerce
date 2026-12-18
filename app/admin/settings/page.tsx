@@ -15,6 +15,10 @@ import {
   Upload,
 } from "lucide-react";
 import {
+  SHIPPING_ZONE_LABELS,
+  type ShippingZoneId,
+} from "@/src/shared/lib/shipping";
+import {
   DEFAULT_STORE_SETTINGS,
   type BankAccountSetting,
   type StoreSettingsData,
@@ -517,57 +521,115 @@ export default function AdminSettingsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <fieldset className="fieldset">
-              <legend className="fieldset-legend">
-                Ongkos Kirim Flat (Rp) *
-              </legend>
-              <input
-                type="number"
-                required
-                min={0}
-                step={500}
-                value={form.shippingFee}
-                onChange={(e) =>
-                  setForm((p) => ({
-                    ...p,
-                    shippingFee: Math.max(0, Number(e.target.value) || 0),
-                  }))
-                }
-                className="input input-bordered w-full"
-              />
-              <p className="label text-xs text-base-content/55">
-                Isi 0 jika ingin mengaktifkan gratis ongkir.
-              </p>
-            </fieldset>
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <fieldset className="fieldset">
+                <legend className="fieldset-legend">
+                  Minimal Belanja Gratis Ongkir (Rp)
+                </legend>
+                <input
+                  type="number"
+                  required
+                  min={0}
+                  step={5000}
+                  value={form.shippingConfig.freeShippingMinSubtotal}
+                  onChange={(e) =>
+                    setForm((p) => ({
+                      ...p,
+                      shippingConfig: {
+                        ...p.shippingConfig,
+                        freeShippingMinSubtotal: Math.max(
+                          0,
+                          Number(e.target.value) || 0
+                        ),
+                      },
+                    }))
+                  }
+                  className="input input-bordered w-full"
+                />
+                <p className="label text-xs text-base-content/55">
+                  Berlaku untuk layanan Hemat &amp; Reguler. Isi 0 untuk
+                  menonaktifkan promo gratis ongkir.
+                </p>
+              </fieldset>
 
-            <fieldset className="fieldset">
-              <legend className="fieldset-legend">
-                Batas Waktu Bayar Transfer/QRIS (Jam) *
-              </legend>
-              <input
-                type="number"
-                required
-                min={1}
-                max={168}
-                step={1}
-                value={form.paymentExpiryHours}
-                onChange={(e) =>
-                  setForm((p) => ({
-                    ...p,
-                    paymentExpiryHours: Math.min(
-                      168,
-                      Math.max(1, Number(e.target.value) || 1)
-                    ),
-                  }))
-                }
-                className="input input-bordered w-full"
-              />
-              <p className="label text-xs text-base-content/55">
-                Pesanan belum dibayar otomatis dibatalkan &amp; stok kembali
-                setelah batas ini (1–168 jam).
-              </p>
-            </fieldset>
+              <fieldset className="fieldset">
+                <legend className="fieldset-legend">
+                  Batas Waktu Bayar Transfer/QRIS (Jam) *
+                </legend>
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  max={168}
+                  step={1}
+                  value={form.paymentExpiryHours}
+                  onChange={(e) =>
+                    setForm((p) => ({
+                      ...p,
+                      paymentExpiryHours: Math.min(
+                        168,
+                        Math.max(1, Number(e.target.value) || 1)
+                      ),
+                    }))
+                  }
+                  className="input input-bordered w-full"
+                />
+                <p className="label text-xs text-base-content/55">
+                  Pesanan belum dibayar otomatis dibatalkan &amp; stok kembali
+                  setelah batas ini (1–168 jam).
+                </p>
+              </fieldset>
+            </div>
+
+            <div className="rounded-box border border-base-300 bg-base-200/35 p-4 space-y-3">
+              <div>
+                <h3 className="text-sm font-bold">
+                  Tarif Ongkir Dasar per Kilogram (Zona Wilayah)
+                </h3>
+                <p className="text-xs text-base-content/60">
+                  Tarif dasar untuk layanan Reguler per kg. Layanan Hemat
+                  otomatis 0,8&times; dan Express 1,6&times; dari tarif zona.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                {(
+                  Object.keys(SHIPPING_ZONE_LABELS) as ShippingZoneId[]
+                ).map((zoneId) => (
+                  <fieldset key={zoneId} className="fieldset">
+                    <legend className="fieldset-legend text-xs">
+                      {SHIPPING_ZONE_LABELS[zoneId]} (Rp/kg)
+                    </legend>
+                    <input
+                      type="number"
+                      required
+                      min={0}
+                      step={500}
+                      value={form.shippingConfig.zoneRates[zoneId]}
+                      onChange={(e) => {
+                        const nextRate = Math.max(
+                          0,
+                          Number(e.target.value) || 0
+                        );
+                        setForm((p) => ({
+                          ...p,
+                          shippingFee:
+                            zoneId === "jawa_bali" ? nextRate : p.shippingFee,
+                          shippingConfig: {
+                            ...p.shippingConfig,
+                            zoneRates: {
+                              ...p.shippingConfig.zoneRates,
+                              [zoneId]: nextRate,
+                            },
+                          },
+                        }));
+                      }}
+                      className="input input-bordered input-sm w-full tabular-nums"
+                    />
+                  </fieldset>
+                ))}
+              </div>
+            </div>
           </div>
 
           {/* Bank Accounts */}

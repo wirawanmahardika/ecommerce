@@ -23,6 +23,7 @@ import {
   User,
   X,
 } from "lucide-react";
+import { NotificationBell } from "../ui/NotificationBell";
 import { formatCurrency } from "../lib/utils";
 import { useStoreSettings } from "../ui/StoreSettingsProvider";
 
@@ -296,6 +297,8 @@ export default function Navbar({
             >
               <Search className="h-5 w-5" />
             </button>
+
+            {user && <NotificationBell scope="customer" />}
 
             {user && (
               <button

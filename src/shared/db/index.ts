@@ -10,6 +10,8 @@ export const relations = defineRelations(schema, (r) => ({
     addresses: r.many.userAddresses(),
     reviews: r.many.productReviews(),
     sessions: r.many.sessions(),
+    notifications: r.many.notifications(),
+    orderReturns: r.many.orderReturns(),
   },
   sessions: {
     user: r.one.users({
@@ -104,6 +106,10 @@ export const relations = defineRelations(schema, (r) => ({
     items: r.many.orderItems(),
     reviews: r.many.productReviews(),
     statusHistory: r.many.orderStatusHistory(),
+    returnRequest: r.one.orderReturns({
+      from: r.orders.id,
+      to: r.orderReturns.orderId,
+    }),
   },
   orderItems: {
     order: r.one.orders({
@@ -137,6 +143,22 @@ export const relations = defineRelations(schema, (r) => ({
     order: r.one.orders({
       from: r.orderStatusHistory.orderId,
       to: r.orders.id,
+    }),
+  },
+  orderReturns: {
+    order: r.one.orders({
+      from: r.orderReturns.orderId,
+      to: r.orders.id,
+    }),
+    user: r.one.users({
+      from: r.orderReturns.userId,
+      to: r.users.id,
+    }),
+  },
+  notifications: {
+    user: r.one.users({
+      from: r.notifications.userId,
+      to: r.users.id,
     }),
   },
 }));

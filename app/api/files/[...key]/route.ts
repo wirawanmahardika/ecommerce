@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAnyActor } from "@/src/modules/auth";
-import { canUserAccessPaymentProof } from "@/src/modules/orders";
+import {
+  canUserAccessPaymentProof,
+  canUserAccessReturnEvidence,
+} from "@/src/modules/orders";
 import { fail } from "@/src/shared/lib/response";
 import {
   getPresignedFileUrl,
@@ -14,6 +17,7 @@ const ALLOWED_FOLDERS = new Set([
   "brands",
   "avatars",
   "payments",
+  "returns",
   "store",
 ]);
 
@@ -36,17 +40,17 @@ export async function GET(
     }
 
     const objectKey = key.join("/");
-    const isPrivatePayment = folder === "payments";
+    const isPrivateFile = folder === "payments" || folder === "returns";
 
-    if (isPrivatePayment) {
+    if (isPrivateFile) {
       const auth = await requireAnyActor();
       if (auth.error) return auth.error;
 
       if (auth.user.role !== "admin") {
-        const allowed = await canUserAccessPaymentProof(
-          auth.user.id,
-          objectKey
-        );
+        const allowed =
+          folder === "payments"
+            ? await canUserAccessPaymentProof(auth.user.id, objectKey)
+            : await canUserAccessReturnEvidence(auth.user.id, objectKey);
         if (!allowed) {
           return fail("Tidak memiliki izin mengakses file ini", 403);
         }
@@ -54,7 +58,7 @@ export async function GET(
     }
 
     // Offload public media delivery directly to CDN/public bucket if configured
-    if (!isPrivatePayment && process.env.S3_PUBLIC_URL?.trim()) {
+    if (!isPrivateFile && process.env.S3_PUBLIC_URL?.trim()) {
       return NextResponse.redirect(getPublicFileUrl(objectKey), {
         status: 302,
         headers: {
@@ -71,12 +75,12 @@ export async function GET(
     if (usePresigned) {
       const presignedUrl = getPresignedFileUrl(
         objectKey,
-        isPrivatePayment ? 300 : 3600
+        isPrivateFile ? 300 : 3600
       );
       return NextResponse.redirect(presignedUrl, {
         status: 302,
         headers: {
-          "Cache-Control": isPrivatePayment
+          "Cache-Control": isPrivateFile
             ? "private, no-store"
             : "private, max-age=300",
         },
@@ -96,7 +100,7 @@ export async function GET(
     return new NextResponse(new Uint8Array(bytes), {
       headers: {
         "Content-Type": stat.type || "application/octet-stream",
-        "Cache-Control": isPrivatePayment
+        "Cache-Control": isPrivateFile
           ? "private, no-store"
           : "public, max-age=31536000, immutable",
       },

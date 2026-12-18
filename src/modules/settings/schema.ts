@@ -10,6 +10,7 @@ import {
   DEFAULT_STORE_SETTINGS,
   type BankAccountSetting,
 } from "@/src/shared/lib/store-settings";
+import type { ShippingConfig } from "@/src/shared/lib/shipping";
 
 export const storeSettings = pgTable("store_settings", {
   id: integer("id").primaryKey().default(1),
@@ -54,6 +55,10 @@ export const storeSettings = pgTable("store_settings", {
   shippingFee: integer("shipping_fee")
     .notNull()
     .default(DEFAULT_STORE_SETTINGS.shippingFee),
+  shippingConfig: jsonb("shipping_config")
+    .$type<ShippingConfig>()
+    .notNull()
+    .default(DEFAULT_STORE_SETTINGS.shippingConfig),
   paymentExpiryHours: integer("payment_expiry_hours")
     .notNull()
     .default(DEFAULT_STORE_SETTINGS.paymentExpiryHours),

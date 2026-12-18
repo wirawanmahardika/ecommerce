@@ -33,7 +33,14 @@ export function getPresignedFileUrl(key: string, expiresIn = 3600): string {
 
 export async function uploadToS3(
   file: File,
-  folder: "products" | "categories" | "brands" | "avatars" | "payments" | "store"
+  folder:
+    | "products"
+    | "categories"
+    | "brands"
+    | "avatars"
+    | "payments"
+    | "returns"
+    | "store"
 ): Promise<{ key: string; url: string }> {
   const s3 = getS3Client();
   const ext = file.name.split(".").pop()?.toLowerCase() || "png";

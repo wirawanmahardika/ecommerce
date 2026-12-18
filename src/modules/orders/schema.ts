@@ -35,6 +35,18 @@ export const paymentStatusEnum = pgEnum("payment_status", [
   "rejected",
 ]);
 
+export const orderReturnStatusEnum = pgEnum("order_return_status", [
+  "requested",
+  "approved",
+  "rejected",
+  "refunded",
+]);
+
+export const orderReturnTypeEnum = pgEnum("order_return_type", [
+  "return_refund",
+  "refund_only",
+]);
+
 export const orders = pgTable(
   "orders",
   {
@@ -58,6 +70,12 @@ export const orders = pgTable(
     paymentNote: text("payment_note"),
     subtotal: integer("subtotal").notNull(),
     shippingFee: integer("shipping_fee").notNull().default(15000),
+    shippingService: varchar("shipping_service", { length: 40 })
+      .notNull()
+      .default("reguler"),
+    shippingServiceLabel: varchar("shipping_service_label", { length: 120 }),
+    shippingZone: varchar("shipping_zone", { length: 40 }),
+    shippingWeightGrams: integer("shipping_weight_grams").notNull().default(500),
     totalAmount: integer("total_amount").notNull(),
     shippingAddress: text("shipping_address").notNull(),
     courier: varchar("courier", { length: 60 }),
@@ -123,5 +141,33 @@ export const orderStatusHistory = pgTable(
       table.orderId,
       table.createdAt
     ),
+  ]
+);
+
+export const orderReturns = pgTable(
+  "order_returns",
+  {
+    id: serial("id").primaryKey(),
+    orderId: integer("order_id")
+      .notNull()
+      .unique()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    type: orderReturnTypeEnum("type").notNull().default("return_refund"),
+    reason: varchar("reason", { length: 120 }).notNull(),
+    description: text("description").notNull(),
+    evidenceUrl: text("evidence_url"),
+    refundAmount: integer("refund_amount").notNull(),
+    status: orderReturnStatusEnum("status").notNull().default("requested"),
+    adminNote: text("admin_note"),
+    resolvedAt: timestamp("resolved_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("order_returns_user_id_idx").on(table.userId),
+    index("order_returns_status_idx").on(table.status),
   ]
 );

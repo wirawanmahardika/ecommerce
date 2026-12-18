@@ -22,13 +22,22 @@ import {
   ShoppingBag,
   TicketPercent,
   Trash2,
+  Truck,
   X,
 } from "lucide-react";
 import Navbar from "@/src/shared/layouts/Navbar";
 import Footer from "@/src/shared/layouts/Footer";
+import {
+  calculateShippingOptions,
+  formatWeight,
+  type ShippingServiceId,
+} from "@/src/shared/lib/shipping";
 import { formatCurrency } from "@/src/shared/lib/utils";
 import { useStoreSettings } from "@/src/shared/ui/StoreSettingsProvider";
-import { formatAddressDisplay } from "@/src/modules/addresses/client";
+import {
+  formatAddressDisplay,
+  INDONESIA_PROVINCES,
+} from "@/src/modules/addresses/client";
 
 interface CartItemRow {
   id: number;
@@ -41,6 +50,7 @@ interface CartItemRow {
   variantSku: string | null;
   price: number;
   stock: number;
+  weightGrams?: number;
   imageUrl: string | null;
 }
 
@@ -75,6 +85,9 @@ export default function CartPage() {
     "manual"
   );
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
+  const [shippingService, setShippingService] =
+    useState<ShippingServiceId>("reguler");
+  const [manualProvince, setManualProvince] = useState("DKI Jakarta");
   const [paymentProofUrl, setPaymentProofUrl] = useState<string>("");
   const [uploadingProof, setUploadingProof] = useState(false);
   const [shippingAddress, setShippingAddress] = useState("");
@@ -132,12 +145,36 @@ export default function CartPage() {
   }, [loadCart]);
 
   const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+  const totalWeightGrams = items.reduce(
+    (sum, i) => sum + (i.weightGrams ?? 500) * i.quantity,
+    0
+  );
+  const selectedSavedAddress =
+    selectedAddressId !== "manual"
+      ? addresses.find((a) => a.id === selectedAddressId) ?? null
+      : null;
+  const activeProvince = selectedSavedAddress
+    ? selectedSavedAddress.province
+    : manualProvince;
+  const shippingOptions = calculateShippingOptions({
+    province: activeProvince,
+    totalWeightGrams: totalWeightGrams || 500,
+    subtotal,
+    config: settings.shippingConfig,
+    fallbackBaseRate: settings.shippingFee,
+  });
+  const selectedShipping =
+    shippingOptions.find((opt) => opt.serviceId === shippingService) ??
+    shippingOptions[1];
   const discountAmount = appliedVoucher
     ? Math.min(appliedVoucher.discountAmount, subtotal)
     : 0;
-  const shippingFee = items.length > 0 ? settings.shippingFee : 0;
+  const shippingFee = items.length > 0 ? selectedShipping.fee : 0;
   const total = Math.max(0, subtotal - discountAmount) + shippingFee;
   const cartCount = items.reduce((sum, i) => sum + i.quantity, 0);
+  const freeShippingMin = settings.shippingConfig?.freeShippingMinSubtotal ?? 0;
+  const freeShippingRemaining =
+    freeShippingMin > 0 ? Math.max(0, freeShippingMin - subtotal) : 0;
 
   const notifyCartSync = () => {
     if (typeof window !== "undefined") {
@@ -248,6 +285,8 @@ export default function CartPage() {
         body: JSON.stringify({
           addressId: usingSaved ? selectedAddressId : null,
           shippingAddress: usingSaved ? undefined : shippingAddress.trim(),
+          shippingProvince: usingSaved ? null : manualProvince,
+          shippingService,
           voucherCode: appliedVoucher ? appliedVoucher.code : null,
           paymentMethod,
           paymentProofUrl:
@@ -626,28 +665,158 @@ export default function CartPage() {
                   )}
 
                   {selectedAddressId === "manual" && (
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-bold text-base-content/70">
-                        Detail Alamat Lengkap (Nama jalan, nomor rumah,
-                        kecamatan, kota, kode pos)
-                      </label>
-                      <textarea
-                        rows={3}
-                        value={shippingAddress}
-                        onChange={(e) => setShippingAddress(e.target.value)}
-                        placeholder="Contoh: Jl. Merdeka No. 10, RT 02/RW 04, Kec. Menteng, Jakarta Pusat 10310"
-                        className="textarea textarea-bordered w-full rounded-2xl bg-base-200/40 text-sm focus:bg-base-100"
-                      />
+                    <div className="space-y-3">
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-bold text-base-content/70">
+                          Provinsi Tujuan (untuk perhitungan ongkir)
+                        </label>
+                        <select
+                          value={manualProvince}
+                          onChange={(e) => setManualProvince(e.target.value)}
+                          className="select select-bordered select-sm h-10 w-full rounded-xl bg-base-200/40 text-sm focus:bg-base-100 sm:max-w-xs"
+                        >
+                          {INDONESIA_PROVINCES.map((prov) => (
+                            <option key={prov} value={prov}>
+                              {prov}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-bold text-base-content/70">
+                          Detail Alamat Lengkap (Nama jalan, nomor rumah,
+                          kecamatan, kota, kode pos)
+                        </label>
+                        <textarea
+                          rows={3}
+                          value={shippingAddress}
+                          onChange={(e) => setShippingAddress(e.target.value)}
+                          placeholder="Contoh: Jl. Merdeka No. 10, RT 02/RW 04, Kec. Menteng, Jakarta Pusat 10310"
+                          className="textarea textarea-bordered w-full rounded-2xl bg-base-200/40 text-sm focus:bg-base-100"
+                        />
+                      </div>
                     </div>
                   )}
                 </div>
               </section>
 
-              {/* STEP 3: Payment Method & Proof */}
+              {/* STEP 3: Shipping Service */}
+              <section className="overflow-hidden rounded-3xl border border-base-300/85 bg-base-100 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-base-200 px-6 py-4">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-neutral text-xs font-extrabold text-neutral-content">
+                      3
+                    </span>
+                    <div>
+                      <h2 className="text-base font-extrabold">
+                        Layanan Pengiriman
+                      </h2>
+                      <p className="text-xs text-base-content/60">
+                        Zona {selectedShipping.zoneLabel} &bull; Berat{" "}
+                        {formatWeight(totalWeightGrams || 500)} (
+                        {selectedShipping.chargeableKg} kg)
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-base-200 px-3 py-1 text-xs font-semibold text-base-content/75">
+                    <Truck className="h-3.5 w-3.5 text-primary" />
+                    {activeProvince || "Jawa & Bali"}
+                  </span>
+                </div>
+
+                <div className="space-y-3 p-6">
+                  {freeShippingMin > 0 && (
+                    <div
+                      className={`rounded-2xl border px-4 py-2.5 text-xs font-semibold ${
+                        freeShippingRemaining === 0
+                          ? "border-success/35 bg-success/10 text-success"
+                          : "border-info/30 bg-info/8 text-info"
+                      }`}
+                    >
+                      {freeShippingRemaining === 0 ? (
+                        <span>
+                          Selamat! Pesananmu memenuhi syarat{" "}
+                          <strong>Gratis Ongkir</strong> untuk layanan Hemat
+                          &amp; Reguler.
+                        </span>
+                      ) : (
+                        <span>
+                          Tambah belanja{" "}
+                          <strong className="tabular-nums">
+                            {formatCurrency(freeShippingRemaining)}
+                          </strong>{" "}
+                          lagi untuk mendapatkan Gratis Ongkir (Hemat &amp;
+                          Reguler).
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    {shippingOptions.map((opt) => {
+                      const active = shippingService === opt.serviceId;
+                      return (
+                        <label
+                          key={opt.serviceId}
+                          className={`relative flex cursor-pointer flex-col justify-between gap-2.5 rounded-2xl border p-4 transition-all ${
+                            active
+                              ? "border-primary bg-primary/6 ring-2 ring-primary/20"
+                              : "border-base-300 bg-base-100 hover:border-primary/45"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="shipping_service"
+                            checked={active}
+                            onChange={() => setShippingService(opt.serviceId)}
+                            className="sr-only"
+                          />
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="text-sm font-extrabold">
+                                {opt.serviceName}
+                              </p>
+                              <p className="text-[11px] text-base-content/60">
+                                {opt.courierLabel}
+                              </p>
+                            </div>
+                            {active && (
+                              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-primary-content">
+                                <Check className="h-3 w-3" />
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-baseline justify-between gap-2 border-t border-base-200 pt-2">
+                            <span className="text-[11px] font-medium text-base-content/60">
+                              Est. {opt.etaLabel}
+                            </span>
+                            {opt.isFreeShipping ? (
+                              <span className="flex items-center gap-1.5">
+                                <span className="text-[11px] text-base-content/45 line-through tabular-nums">
+                                  {formatCurrency(opt.baseFee)}
+                                </span>
+                                <span className="badge badge-success badge-xs font-bold">
+                                  Gratis
+                                </span>
+                              </span>
+                            ) : (
+                              <span className="text-sm font-extrabold text-primary tabular-nums">
+                                {formatCurrency(opt.fee)}
+                              </span>
+                            )}
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              </section>
+
+              {/* STEP 4: Payment Method & Proof */}
               <section className="overflow-hidden rounded-3xl border border-base-300/85 bg-base-100 shadow-xs">
                 <div className="flex items-center gap-3 border-b border-base-200 px-6 py-4">
                   <span className="flex h-7 w-7 items-center justify-center rounded-full bg-neutral text-xs font-extrabold text-neutral-content">
-                    3
+                    4
                   </span>
                   <h2 className="text-base font-extrabold">
                     Metode Pembayaran
@@ -974,8 +1143,15 @@ export default function CartPage() {
                   )}
 
                   <div className="flex items-center justify-between text-base-content/70">
-                    <span>Ongkos Kirim</span>
-                    <span className="font-semibold tabular-nums">
+                    <span>
+                      Ongkir ({selectedShipping.serviceName} &bull;{" "}
+                      {selectedShipping.chargeableKg} kg)
+                    </span>
+                    <span
+                      className={`font-semibold tabular-nums ${
+                        shippingFee === 0 ? "text-success" : ""
+                      }`}
+                    >
                       {shippingFee === 0
                         ? "Gratis"
                         : formatCurrency(shippingFee)}

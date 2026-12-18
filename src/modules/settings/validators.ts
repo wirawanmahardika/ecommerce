@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEFAULT_SHIPPING_CONFIG } from "@/src/shared/lib/shipping";
 
 const MAX_PG_INT = 2147483647;
 
@@ -45,6 +46,40 @@ export const bankAccountSchema = z.object({
     .trim()
     .min(2, "Nama pemilik rekening minimal 2 karakter")
     .max(120, "Nama pemilik rekening maksimal 120 karakter"),
+});
+
+const zoneRateField = z.coerce
+  .number()
+  .int("Tarif ongkir harus berupa bilangan bulat")
+  .min(0, "Tarif ongkir tidak boleh negatif")
+  .max(MAX_PG_INT, "Tarif ongkir terlalu besar");
+
+export const shippingConfigSchema = z.object({
+  freeShippingMinSubtotal: z.coerce
+    .number()
+    .int("Minimal belanja gratis ongkir harus berupa bilangan bulat")
+    .min(0, "Minimal belanja tidak boleh negatif")
+    .max(MAX_PG_INT, "Minimal belanja terlalu besar")
+    .default(DEFAULT_SHIPPING_CONFIG.freeShippingMinSubtotal),
+  zoneRates: z
+    .object({
+      jawa_bali: zoneRateField.default(
+        DEFAULT_SHIPPING_CONFIG.zoneRates.jawa_bali
+      ),
+      sumatera: zoneRateField.default(
+        DEFAULT_SHIPPING_CONFIG.zoneRates.sumatera
+      ),
+      kalimantan: zoneRateField.default(
+        DEFAULT_SHIPPING_CONFIG.zoneRates.kalimantan
+      ),
+      sulawesi_nusa: zoneRateField.default(
+        DEFAULT_SHIPPING_CONFIG.zoneRates.sulawesi_nusa
+      ),
+      maluku_papua: zoneRateField.default(
+        DEFAULT_SHIPPING_CONFIG.zoneRates.maluku_papua
+      ),
+    })
+    .default(DEFAULT_SHIPPING_CONFIG.zoneRates),
 });
 
 export const updateStoreSettingsSchema = z.object({
@@ -111,6 +146,7 @@ export const updateStoreSettingsSchema = z.object({
     .int("Ongkos kirim harus berupa bilangan bulat")
     .min(0, "Ongkos kirim tidak boleh negatif")
     .max(MAX_PG_INT, "Ongkos kirim terlalu besar"),
+  shippingConfig: shippingConfigSchema.default(DEFAULT_SHIPPING_CONFIG),
   paymentExpiryHours: z.coerce
     .number()
     .int("Batas waktu pembayaran harus berupa bilangan bulat")

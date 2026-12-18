@@ -1,3 +1,8 @@
+import {
+  DEFAULT_SHIPPING_CONFIG,
+  type ShippingConfig,
+} from "./shipping";
+
 export interface BankAccountSetting {
   bankName: string;
   accountNumber: string;
@@ -20,6 +25,7 @@ export interface StoreSettingsData {
   heroSubtitle: string;
   heroImageUrl: string | null;
   shippingFee: number;
+  shippingConfig: ShippingConfig;
   paymentExpiryHours: number;
   bankAccounts: BankAccountSetting[];
   qrisMerchantName: string;
@@ -45,6 +51,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettingsData = {
     "Belanja sneakers, pakaian, dan aksesoris original dengan pilihan pembayaran fleksibel via COD, Transfer Bank, atau QRIS.",
   heroImageUrl: null,
   shippingFee: 15000,
+  shippingConfig: DEFAULT_SHIPPING_CONFIG,
   paymentExpiryHours: 24,
   bankAccounts: [
     {

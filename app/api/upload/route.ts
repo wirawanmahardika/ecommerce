@@ -17,10 +17,11 @@ const ALLOWED_FOLDERS = new Set([
   "brands",
   "avatars",
   "payments",
+  "returns",
   "store",
 ]);
 
-const USER_UPLOAD_FOLDERS = new Set(["avatars", "payments"]);
+const USER_UPLOAD_FOLDERS = new Set(["avatars", "payments", "returns"]);
 
 export async function POST(req: NextRequest) {
   try {
@@ -34,6 +35,7 @@ export async function POST(req: NextRequest) {
           | "brands"
           | "avatars"
           | "payments"
+          | "returns"
           | "store")
       : "products";
 

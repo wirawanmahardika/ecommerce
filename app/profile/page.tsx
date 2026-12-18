@@ -18,6 +18,7 @@ import {
   Package,
   Pencil,
   Plus,
+  RotateCcw,
   ShieldCheck,
   ShoppingBag,
   Star,
@@ -31,6 +32,7 @@ import {
 } from "lucide-react";
 import Navbar from "@/src/shared/layouts/Navbar";
 import Footer from "@/src/shared/layouts/Footer";
+import { formatWeight } from "@/src/shared/lib/shipping";
 import { formatBankAccountsSummary } from "@/src/shared/lib/store-settings";
 import {
   formatCurrency,
@@ -82,6 +84,18 @@ interface OrderReviewSummary {
   comment: string | null;
 }
 
+interface OrderReturnSummary {
+  id: number;
+  type: "return_refund" | "refund_only";
+  reason: string;
+  description: string;
+  evidenceUrl?: string | null;
+  refundAmount: number;
+  status: "requested" | "approved" | "rejected" | "refunded";
+  adminNote?: string | null;
+  createdAt: string;
+}
+
 interface OrderRow {
   id: number;
   status: string;
@@ -94,6 +108,8 @@ interface OrderRow {
   discountAmount?: number;
   totalAmount: number;
   shippingAddress: string;
+  shippingServiceLabel?: string | null;
+  shippingWeightGrams?: number;
   courier?: string | null;
   trackingNumber?: string | null;
   createdAt: string;
@@ -109,6 +125,7 @@ interface OrderRow {
   }>;
   statusHistory?: OrderStatusHistoryItem[];
   reviews?: OrderReviewSummary[];
+  returnRequest?: OrderReturnSummary | null;
 }
 
 type MemberTab = "orders" | "addresses" | "account";
@@ -189,6 +206,18 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
     comment: string;
   } | null>(null);
   const [savingReview, setSavingReview] = useState(false);
+  const [returnTarget, setReturnTarget] = useState<OrderRow | null>(null);
+  const [returnType, setReturnType] = useState<"return_refund" | "refund_only">(
+    "return_refund"
+  );
+  const [returnReason, setReturnReason] = useState("Barang rusak / cacat");
+  const [returnDescription, setReturnDescription] = useState("");
+  const [returnEvidenceUrl, setReturnEvidenceUrl] = useState<string | null>(
+    null
+  );
+  const [uploadingReturnEvidence, setUploadingReturnEvidence] = useState(false);
+  const [submittingReturn, setSubmittingReturn] = useState(false);
+  const [returnError, setReturnError] = useState<string | null>(null);
   const router = useRouter();
 
   const loadProfile = useCallback(() => {
@@ -1110,16 +1139,35 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
                               })()}
 
                             {/* Courier & Copyable Tracking Number */}
-                            {(order.courier || order.trackingNumber) && (
+                            {(order.courier ||
+                              order.trackingNumber ||
+                              order.shippingServiceLabel) && (
                               <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-primary/20 bg-primary/6 px-4 py-2.5 text-xs">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <Truck className="h-4 w-4 text-primary" />
-                                  <span className="text-base-content/70">
-                                    Ekspedisi:
-                                  </span>
-                                  <span className="font-extrabold">
-                                    {order.courier || "-"}
-                                  </span>
+                                  {order.shippingServiceLabel && (
+                                    <span className="font-bold text-base-content">
+                                      {order.shippingServiceLabel}
+                                      {order.shippingWeightGrams
+                                        ? ` (${formatWeight(order.shippingWeightGrams)})`
+                                        : ""}
+                                    </span>
+                                  )}
+                                  {(order.courier || order.trackingNumber) && (
+                                    <>
+                                      {order.shippingServiceLabel && (
+                                        <span className="text-base-content/30">
+                                          &bull;
+                                        </span>
+                                      )}
+                                      <span className="text-base-content/70">
+                                        Ekspedisi:
+                                      </span>
+                                      <span className="font-extrabold">
+                                        {order.courier || "-"}
+                                      </span>
+                                    </>
+                                  )}
                                   {order.trackingNumber && (
                                     <>
                                       <span className="text-base-content/30">
@@ -1160,6 +1208,78 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
                             )}
 
                             {/* Status History Accordion */}
+                            {order.returnRequest && (
+                              <div
+                                className={`rounded-2xl border p-4 text-xs ${
+                                  order.returnRequest.status === "rejected"
+                                    ? "border-error/35 bg-error/8"
+                                    : order.returnRequest.status === "refunded"
+                                      ? "border-success/35 bg-success/8"
+                                      : order.returnRequest.status ===
+                                          "approved"
+                                        ? "border-info/35 bg-info/8"
+                                        : "border-warning/35 bg-warning/8"
+                                }`}
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2 font-extrabold text-base-content">
+                                    <RotateCcw className="h-3.5 w-3.5 text-primary" />
+                                    <span>
+                                      {order.returnRequest.type ===
+                                      "return_refund"
+                                        ? "Pengajuan Retur & Refund"
+                                        : "Pengajuan Refund Dana"}
+                                    </span>
+                                  </div>
+                                  <span
+                                    className={`badge badge-sm font-bold ${
+                                      order.returnRequest.status === "refunded"
+                                        ? "badge-success"
+                                        : order.returnRequest.status ===
+                                            "approved"
+                                          ? "badge-info"
+                                          : order.returnRequest.status ===
+                                              "rejected"
+                                            ? "badge-error"
+                                            : "badge-warning"
+                                    }`}
+                                  >
+                                    {order.returnRequest.status === "requested"
+                                      ? "Menunggu Tinjauan"
+                                      : order.returnRequest.status ===
+                                          "approved"
+                                        ? "Disetujui"
+                                        : order.returnRequest.status ===
+                                            "refunded"
+                                          ? "Dana Dikembalikan"
+                                          : "Ditolak"}
+                                  </span>
+                                </div>
+                                <p className="mt-1.5 font-semibold text-base-content/85">
+                                  Alasan: {order.returnRequest.reason}
+                                </p>
+                                <p className="mt-0.5 text-base-content/70">
+                                  {order.returnRequest.description}
+                                </p>
+                                {order.returnRequest.adminNote && (
+                                  <p className="mt-1.5 font-semibold text-base-content/85">
+                                    Catatan Toko: {order.returnRequest.adminNote}
+                                  </p>
+                                )}
+                                {order.returnRequest.evidenceUrl && (
+                                  <a
+                                    href={order.returnRequest.evidenceUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="link link-primary mt-2 inline-flex items-center gap-1 font-semibold"
+                                  >
+                                    <ExternalLink className="h-3 w-3" />
+                                    Lihat Foto Bukti
+                                  </a>
+                                )}
+                              </div>
+                            )}
+
                             {order.statusHistory &&
                               order.statusHistory.length > 0 && (
                                 <details className="rounded-2xl bg-base-200/50 px-4 py-2.5 text-xs">
@@ -1208,18 +1328,42 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
                                   </span>
                                 </div>
 
-                                {order.status === "delivered" && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleConfirmDelivered(order.id)
-                                    }
-                                    className="btn btn-success btn-sm gap-1.5 rounded-full px-4 font-bold text-success-content shadow-xs"
-                                  >
-                                    <CheckCircle2 className="h-4 w-4" />
-                                    Pesanan Diterima
-                                  </button>
-                                )}
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {(order.status === "delivered" ||
+                                    order.status === "completed") &&
+                                    !order.returnRequest && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setReturnTarget(order);
+                                          setReturnType("return_refund");
+                                          setReturnReason(
+                                            "Barang rusak / cacat"
+                                          );
+                                          setReturnDescription("");
+                                          setReturnEvidenceUrl(null);
+                                          setReturnError(null);
+                                        }}
+                                        className="btn btn-outline btn-sm gap-1.5 rounded-full border-base-300 px-3.5 font-bold"
+                                      >
+                                        <RotateCcw className="h-3.5 w-3.5" />
+                                        Ajukan Retur
+                                      </button>
+                                    )}
+
+                                  {order.status === "delivered" && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleConfirmDelivered(order.id)
+                                      }
+                                      className="btn btn-success btn-sm gap-1.5 rounded-full px-4 font-bold text-success-content shadow-xs"
+                                    >
+                                      <CheckCircle2 className="h-4 w-4" />
+                                      Pesanan Diterima
+                                    </button>
+                                  )}
+                                </div>
                               </div>
                             </div>
                           </div>
@@ -1900,6 +2044,226 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
           <div
             className="modal-backdrop bg-neutral/50 backdrop-blur-xs"
             onClick={() => setReviewTarget(null)}
+          />
+        </div>
+      )}
+
+      {returnTarget && (
+        <div className="modal modal-open">
+          <div className="modal-box max-w-md rounded-3xl p-6">
+            <div className="flex items-center justify-between border-b border-base-200 pb-3">
+              <div>
+                <h3 className="text-base font-extrabold">
+                  Ajukan Retur / Refund (#{returnTarget.id})
+                </h3>
+                <p className="text-xs text-base-content/60">
+                  Nilai pesanan:{" "}
+                  <strong className="tabular-nums">
+                    {formatCurrency(returnTarget.totalAmount)}
+                  </strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReturnTarget(null)}
+                className="btn btn-ghost btn-circle btn-sm"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form
+              className="mt-4 space-y-4"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setReturnError(null);
+                if (returnDescription.trim().length < 10) {
+                  setReturnError("Jelaskan kendala minimal 10 karakter");
+                  return;
+                }
+                setSubmittingReturn(true);
+                try {
+                  const res = await fetch(
+                    `/api/orders/${returnTarget.id}/return`,
+                    {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        type: returnType,
+                        reason: returnReason,
+                        description: returnDescription.trim(),
+                        evidenceUrl: returnEvidenceUrl,
+                      }),
+                    }
+                  );
+                  const json = await res.json();
+                  if (!res.ok) {
+                    setReturnError(
+                      json.message ?? "Gagal mengirim pengajuan retur"
+                    );
+                    return;
+                  }
+                  setMsg(
+                    `Pengajuan retur/refund untuk pesanan #${returnTarget.id} berhasil dikirim.`
+                  );
+                  setReturnTarget(null);
+                  loadProfile();
+                } catch {
+                  setReturnError("Terjadi kesalahan jaringan");
+                } finally {
+                  setSubmittingReturn(false);
+                }
+              }}
+            >
+              <fieldset className="fieldset">
+                <legend className="fieldset-legend text-xs font-bold">
+                  Jenis Pengajuan
+                </legend>
+                <select
+                  value={returnType}
+                  onChange={(e) =>
+                    setReturnType(
+                      e.target.value as "return_refund" | "refund_only"
+                    )
+                  }
+                  className="select select-bordered select-sm w-full rounded-xl"
+                >
+                  <option value="return_refund">
+                    Kembalikan Barang &amp; Refund Dana
+                  </option>
+                  <option value="refund_only">Refund Dana Saja</option>
+                </select>
+              </fieldset>
+
+              <fieldset className="fieldset">
+                <legend className="fieldset-legend text-xs font-bold">
+                  Alasan Kendala
+                </legend>
+                <select
+                  value={returnReason}
+                  onChange={(e) => setReturnReason(e.target.value)}
+                  className="select select-bordered select-sm w-full rounded-xl"
+                >
+                  <option value="Barang rusak / cacat">
+                    Barang rusak / cacat
+                  </option>
+                  <option value="Barang tidak sesuai pesanan">
+                    Barang tidak sesuai pesanan
+                  </option>
+                  <option value="Ukuran / varian salah">
+                    Ukuran / varian salah
+                  </option>
+                  <option value="Barang kurang / tidak lengkap">
+                    Barang kurang / tidak lengkap
+                  </option>
+                  <option value="Lainnya">Lainnya</option>
+                </select>
+              </fieldset>
+
+              <fieldset className="fieldset">
+                <legend className="fieldset-legend text-xs font-bold">
+                  Detail Kendala *
+                </legend>
+                <textarea
+                  rows={3}
+                  required
+                  minLength={10}
+                  maxLength={1000}
+                  value={returnDescription}
+                  onChange={(e) => setReturnDescription(e.target.value)}
+                  placeholder="Ceritakan kondisi barang yang diterima secara jelas..."
+                  className="textarea textarea-bordered w-full rounded-xl text-sm"
+                />
+              </fieldset>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-base-content/80">
+                  Foto Bukti (Opsional)
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="btn btn-outline btn-xs h-8 cursor-pointer gap-1.5 rounded-full px-3">
+                    <Upload className="h-3.5 w-3.5" />
+                    {uploadingReturnEvidence
+                      ? "Mengunggah..."
+                      : returnEvidenceUrl
+                        ? "Ganti Foto"
+                        : "Unggah Foto"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingReturnEvidence}
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!file) return;
+                        setReturnError(null);
+                        setUploadingReturnEvidence(true);
+                        try {
+                          const fd = new FormData();
+                          fd.append("file", file);
+                          fd.append("folder", "returns");
+                          const res = await fetch("/api/upload", {
+                            method: "POST",
+                            body: fd,
+                          });
+                          const json = await res.json();
+                          if (!res.ok) {
+                            setReturnError(
+                              json.message ?? "Gagal mengunggah foto bukti"
+                            );
+                            return;
+                          }
+                          setReturnEvidenceUrl(json.data.url);
+                        } catch {
+                          setReturnError("Gagal mengunggah foto bukti");
+                        } finally {
+                          setUploadingReturnEvidence(false);
+                        }
+                      }}
+                    />
+                  </label>
+                  {returnEvidenceUrl && (
+                    <a
+                      href={returnEvidenceUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="link link-primary inline-flex items-center gap-1 text-xs font-semibold"
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      Lihat Foto
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              {returnError && (
+                <div className="alert alert-error alert-soft rounded-xl py-2 text-xs font-semibold">
+                  <span>{returnError}</span>
+                </div>
+              )}
+
+              <div className="modal-action mt-2">
+                <button
+                  type="button"
+                  onClick={() => setReturnTarget(null)}
+                  className="btn btn-ghost btn-sm rounded-full"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingReturn || uploadingReturnEvidence}
+                  className="btn btn-primary btn-sm rounded-full px-5 font-bold"
+                >
+                  {submittingReturn ? "Mengirim..." : "Kirim Pengajuan"}
+                </button>
+              </div>
+            </form>
+          </div>
+          <div
+            className="modal-backdrop bg-neutral/50 backdrop-blur-xs"
+            onClick={() => setReturnTarget(null)}
           />
         </div>
       )}

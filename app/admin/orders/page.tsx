@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Eye,
   Package,
+  RotateCcw,
   Search,
   ShieldCheck,
   Trash2,
@@ -22,6 +23,7 @@ import PaginationBar, {
 } from "@/src/shared/ui/PaginationBar";
 import StatusBadge from "@/src/shared/ui/StatusBadge";
 import { useToast } from "@/src/shared/ui/ToastProvider";
+import { formatWeight } from "@/src/shared/lib/shipping";
 import {
   formatCurrency,
   formatDate,
@@ -48,6 +50,18 @@ interface OrderStatusHistoryItem {
   createdAt: string;
 }
 
+interface OrderReturnRow {
+  id: number;
+  type: "return_refund" | "refund_only";
+  reason: string;
+  description: string;
+  evidenceUrl?: string | null;
+  refundAmount: number;
+  status: "requested" | "approved" | "rejected" | "refunded";
+  adminNote?: string | null;
+  createdAt: string;
+}
+
 interface OrderRow {
   id: number;
   status: string;
@@ -60,6 +74,8 @@ interface OrderRow {
   discountAmount?: number;
   subtotal: number;
   shippingFee: number;
+  shippingServiceLabel?: string | null;
+  shippingWeightGrams?: number;
   totalAmount: number;
   shippingAddress: string;
   courier?: string | null;
@@ -68,6 +84,7 @@ interface OrderRow {
   user?: { username: string; fullname: string; email: string } | null;
   items: OrderItem[];
   statusHistory?: OrderStatusHistoryItem[];
+  returnRequest?: OrderReturnRow | null;
 }
 
 const STATUS_TABS = [
@@ -101,6 +118,8 @@ export default function AdminOrdersPage() {
   const [detailOrder, setDetailOrder] = useState<OrderRow | null>(null);
   const [paymentNoteInput, setPaymentNoteInput] = useState("");
   const [validatingPayment, setValidatingPayment] = useState(false);
+  const [returnNoteInput, setReturnNoteInput] = useState("");
+  const [updatingReturn, setUpdatingReturn] = useState(false);
   const [pendingShip, setPendingShip] = useState<OrderRow | null>(null);
   const [shipCourier, setShipCourier] = useState("JNE");
   const [shipTrackingNumber, setShipTrackingNumber] = useState("");
@@ -490,7 +509,32 @@ export default function AdminOrdersPage() {
                       {formatCurrency(order.totalAmount)}
                     </td>
                     <td>
-                      <StatusBadge status={order.status} />
+                      <div className="flex flex-col items-start gap-1">
+                        <StatusBadge status={order.status} />
+                        {order.returnRequest && (
+                          <span
+                            className={`badge badge-soft badge-xs gap-1 font-semibold ${
+                              order.returnRequest.status === "refunded"
+                                ? "badge-success"
+                                : order.returnRequest.status === "approved"
+                                  ? "badge-info"
+                                  : order.returnRequest.status === "rejected"
+                                    ? "badge-error"
+                                    : "badge-warning"
+                            }`}
+                          >
+                            <RotateCcw className="h-2.5 w-2.5" />
+                            Retur:{" "}
+                            {order.returnRequest.status === "requested"
+                              ? "Menunggu"
+                              : order.returnRequest.status === "approved"
+                                ? "Disetujui"
+                                : order.returnRequest.status === "refunded"
+                                  ? "Refund"
+                                  : "Ditolak"}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td>
                       {nextOptions.length > 0 ? (
@@ -548,6 +592,7 @@ export default function AdminOrdersPage() {
                           type="button"
                           onClick={() => {
                             setPaymentNoteInput("");
+                            setReturnNoteInput("");
                             setDetailOrder(order);
                           }}
                           className="btn btn-outline btn-xs gap-1 border-base-300"
@@ -624,6 +669,20 @@ export default function AdminOrdersPage() {
                   <span className="text-base-content/60">Alamat Pengiriman:</span>{" "}
                   {detailOrder.shippingAddress}
                 </p>
+                {detailOrder.shippingServiceLabel && (
+                  <p>
+                    <span className="text-base-content/60">Layanan Kirim:</span>{" "}
+                    <span className="font-semibold">
+                      {detailOrder.shippingServiceLabel}
+                    </span>
+                    {detailOrder.shippingWeightGrams ? (
+                      <span className="text-xs text-base-content/60">
+                        {" "}
+                        ({formatWeight(detailOrder.shippingWeightGrams)})
+                      </span>
+                    ) : null}
+                  </p>
+                )}
                 {(detailOrder.courier || detailOrder.trackingNumber) && (
                   <p className="flex items-center gap-1.5">
                     <Truck className="h-3.5 w-3.5 text-primary" />
@@ -762,6 +821,238 @@ export default function AdminOrdersPage() {
                   </div>
                 )}
               </div>
+
+              {/* Return / Refund Management Panel */}
+              {detailOrder.returnRequest && (
+                <div className="rounded-box border border-warning/40 bg-warning/8 p-3 space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-base-content">
+                      <RotateCcw className="h-3.5 w-3.5 text-warning" />
+                      Pengajuan Retur / Refund
+                    </div>
+                    <span
+                      className={`badge badge-sm font-bold ${
+                        detailOrder.returnRequest.status === "refunded"
+                          ? "badge-success"
+                          : detailOrder.returnRequest.status === "approved"
+                            ? "badge-info"
+                            : detailOrder.returnRequest.status === "rejected"
+                              ? "badge-error"
+                              : "badge-warning"
+                      }`}
+                    >
+                      {detailOrder.returnRequest.status === "requested"
+                        ? "Menunggu"
+                        : detailOrder.returnRequest.status === "approved"
+                          ? "Disetujui"
+                          : detailOrder.returnRequest.status === "refunded"
+                            ? "Refund Selesai"
+                            : "Ditolak"}
+                    </span>
+                  </div>
+                  <p>
+                    <span className="text-base-content/60">Jenis:</span>{" "}
+                    <strong>
+                      {detailOrder.returnRequest.type === "return_refund"
+                        ? "Retur Barang & Refund"
+                        : "Refund Dana Saja"}
+                    </strong>
+                  </p>
+                  <p>
+                    <span className="text-base-content/60">Alasan:</span>{" "}
+                    <strong>{detailOrder.returnRequest.reason}</strong>
+                  </p>
+                  <p className="text-base-content/80">
+                    {detailOrder.returnRequest.description}
+                  </p>
+                  <p>
+                    <span className="text-base-content/60">Nominal Refund:</span>{" "}
+                    <strong className="tabular-nums">
+                      {formatCurrency(detailOrder.returnRequest.refundAmount)}
+                    </strong>
+                  </p>
+                  {detailOrder.returnRequest.evidenceUrl && (
+                    <a
+                      href={detailOrder.returnRequest.evidenceUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="link link-primary inline-flex items-center gap-1 font-semibold"
+                    >
+                      Lihat foto bukti pembeli
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                  {detailOrder.returnRequest.adminNote && (
+                    <p className="text-base-content/80">
+                      <span className="font-semibold">Catatan Admin:</span>{" "}
+                      {detailOrder.returnRequest.adminNote}
+                    </p>
+                  )}
+
+                  {(detailOrder.returnRequest.status === "requested" ||
+                    detailOrder.returnRequest.status === "approved") && (
+                    <div className="space-y-2 border-t border-base-300/60 pt-2.5">
+                      <input
+                        type="text"
+                        value={returnNoteInput}
+                        onChange={(e) => setReturnNoteInput(e.target.value)}
+                        placeholder="Catatan keputusan retur/refund (opsional)..."
+                        className="input input-bordered input-xs w-full bg-base-100"
+                      />
+                      <div className="flex flex-wrap gap-2">
+                        {detailOrder.returnRequest.status === "requested" && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={updatingReturn}
+                              onClick={async () => {
+                                setUpdatingReturn(true);
+                                try {
+                                  const res = await fetch(
+                                    `/api/orders/${detailOrder.id}/return`,
+                                    {
+                                      method: "PATCH",
+                                      headers: {
+                                        "Content-Type": "application/json",
+                                      },
+                                      body: JSON.stringify({
+                                        status: "approved",
+                                        adminNote:
+                                          returnNoteInput.trim() || null,
+                                      }),
+                                    }
+                                  );
+                                  const json = await res.json();
+                                  if (!res.ok) {
+                                    toast(
+                                      json.message ?? "Gagal menyetujui retur",
+                                      "error"
+                                    );
+                                    return;
+                                  }
+                                  toast(
+                                    `Retur pesanan #${detailOrder.id} disetujui`,
+                                    "success"
+                                  );
+                                  setReturnNoteInput("");
+                                  setDetailOrder((prev) =>
+                                    prev
+                                      ? { ...prev, returnRequest: json.data }
+                                      : null
+                                  );
+                                  loadOrders();
+                                } finally {
+                                  setUpdatingReturn(false);
+                                }
+                              }}
+                              className="btn btn-info btn-xs flex-1 gap-1"
+                            >
+                              Setujui Retur
+                            </button>
+                            <button
+                              type="button"
+                              disabled={updatingReturn}
+                              onClick={async () => {
+                                setUpdatingReturn(true);
+                                try {
+                                  const res = await fetch(
+                                    `/api/orders/${detailOrder.id}/return`,
+                                    {
+                                      method: "PATCH",
+                                      headers: {
+                                        "Content-Type": "application/json",
+                                      },
+                                      body: JSON.stringify({
+                                        status: "rejected",
+                                        adminNote:
+                                          returnNoteInput.trim() || null,
+                                      }),
+                                    }
+                                  );
+                                  const json = await res.json();
+                                  if (!res.ok) {
+                                    toast(
+                                      json.message ?? "Gagal menolak retur",
+                                      "error"
+                                    );
+                                    return;
+                                  }
+                                  toast(
+                                    `Retur pesanan #${detailOrder.id} ditolak`,
+                                    "info"
+                                  );
+                                  setReturnNoteInput("");
+                                  setDetailOrder((prev) =>
+                                    prev
+                                      ? { ...prev, returnRequest: json.data }
+                                      : null
+                                  );
+                                  loadOrders();
+                                } finally {
+                                  setUpdatingReturn(false);
+                                }
+                              }}
+                              className="btn btn-error btn-outline btn-xs flex-1 gap-1"
+                            >
+                              Tolak Retur
+                            </button>
+                          </>
+                        )}
+                        {detailOrder.returnRequest.status === "approved" && (
+                          <button
+                            type="button"
+                            disabled={updatingReturn}
+                            onClick={async () => {
+                              setUpdatingReturn(true);
+                              try {
+                                const res = await fetch(
+                                  `/api/orders/${detailOrder.id}/return`,
+                                  {
+                                    method: "PATCH",
+                                    headers: {
+                                      "Content-Type": "application/json",
+                                    },
+                                    body: JSON.stringify({
+                                      status: "refunded",
+                                      adminNote:
+                                        returnNoteInput.trim() || null,
+                                    }),
+                                  }
+                                );
+                                const json = await res.json();
+                                if (!res.ok) {
+                                  toast(
+                                    json.message ??
+                                      "Gagal menandai refund selesai",
+                                    "error"
+                                  );
+                                  return;
+                                }
+                                toast(
+                                  `Refund pesanan #${detailOrder.id} ditandai selesai`,
+                                  "success"
+                                );
+                                setReturnNoteInput("");
+                                setDetailOrder((prev) =>
+                                  prev
+                                    ? { ...prev, returnRequest: json.data }
+                                    : null
+                                );
+                                loadOrders();
+                              } finally {
+                                setUpdatingReturn(false);
+                              }
+                            }}
+                            className="btn btn-success btn-xs flex-1 gap-1"
+                          >
+                            Tandai Refund Selesai
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="divide-y divide-base-200 rounded-box border border-base-300">
                 {detailOrder.items.map((item) => {

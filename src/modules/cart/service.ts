@@ -19,6 +19,7 @@ export interface CartItemView {
   variantAttributes: Record<string, string> | null;
   price: number;
   stock: number;
+  weightGrams: number;
   imageUrl: string | null;
 }
 
@@ -65,6 +66,7 @@ export async function listCartItems(userId: string): Promise<CartItemView[]> {
       variantAttributes: variant?.attributes ?? null,
       price: row.variantId != null ? (variant?.price ?? product.price) : product.price,
       stock: row.variantId != null ? (variant?.stock ?? 0) : product.stock,
+      weightGrams: product.weightGrams ?? 500,
       imageUrl: variant?.imageUrl || product.imageUrl,
     });
   }

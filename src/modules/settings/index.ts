@@ -1,6 +1,7 @@
 export {
   getStorePaymentExpiryHours,
   getStoreSettings,
+  getStoreShippingConfig,
   getStoreShippingFee,
   updateStoreSettings,
 } from "./service";

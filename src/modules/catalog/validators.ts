@@ -110,6 +110,12 @@ const productBaseSchema = z.object({
     .int("Stok harus bilangan bulat")
     .min(0, "Stok tidak boleh negatif")
     .max(MAX_PG_INT, "Stok melebihi batas maksimum"),
+  weightGrams: z.coerce
+    .number()
+    .int("Berat produk harus bilangan bulat (gram)")
+    .min(10, "Berat produk minimal 10 gram")
+    .max(100_000, "Berat produk maksimal 100.000 gram (100 kg)")
+    .default(500),
   imageUrl: z.string().trim().nullable().optional(),
   isFeatured: z.boolean().optional(),
   images: z.array(productImageSchema).optional(),

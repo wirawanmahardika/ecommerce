@@ -18,6 +18,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { NotificationBell } from "../ui/NotificationBell";
 import { ToastProvider } from "../ui/ToastProvider";
 import { useStoreSettings } from "../ui/StoreSettingsProvider";
 
@@ -189,6 +190,8 @@ export default function AdminLayoutShell({
                   </span>
                 </div>
               )}
+
+              <NotificationBell scope="admin" />
 
               <Link
                 href="/"

@@ -52,6 +52,7 @@ export interface ProductVariantInput {
   attributes?: Record<string, string>;
   price: number;
   stock: number;
+  weightGrams?: number;
   imageUrl?: string | null;
 }
 
@@ -64,6 +65,7 @@ export interface CreateProductInput {
   categoryName?: string;
   price: number;
   stock: number;
+  weightGrams?: number;
   imageUrl?: string | null;
   isFeatured?: boolean;
   images?: ProductImageInput[];
@@ -244,6 +246,7 @@ export async function listProducts(
         description: products.description,
         price: products.price,
         stock: products.stock,
+        weightGrams: products.weightGrams,
         rating: products.rating,
         imageUrl: products.imageUrl,
         isFeatured: products.isFeatured,
@@ -367,6 +370,7 @@ export async function createProduct(input: CreateProductInput) {
         categoryId: resolvedCategoryId,
         price: input.price,
         stock: input.stock,
+        weightGrams: input.weightGrams ?? 500,
         imageUrl: primaryImage,
         isFeatured: input.isFeatured ?? false,
       })
@@ -626,6 +630,7 @@ export async function getCatalogSnapshotsForCart(
             slug: products.slug,
             price: products.price,
             stock: products.stock,
+            weightGrams: products.weightGrams,
             imageUrl: products.imageUrl,
           })
           .from(products)
@@ -660,13 +665,18 @@ export async function reserveOrderItemsStock(
     variantId: number | null;
     quantity: number;
   }>
-): Promise<{ subtotal: number; preparedItems: ReservedOrderItem[] }> {
+): Promise<{
+  subtotal: number;
+  totalWeightGrams: number;
+  preparedItems: ReservedOrderItem[];
+}> {
   const sortedItems = [...requestedItems].sort((a, b) => {
     if (a.productId !== b.productId) return a.productId - b.productId;
     return (a.variantId ?? 0) - (b.variantId ?? 0);
   });
 
   let subtotal = 0;
+  let totalWeightGrams = 0;
   const preparedItems: ReservedOrderItem[] = [];
 
   for (const reqItem of sortedItems) {
@@ -676,6 +686,7 @@ export async function reserveOrderItemsStock(
           id: products.id,
           name: products.name,
           imageUrl: products.imageUrl,
+          weightGrams: products.weightGrams,
         })
         .from(products)
         .where(eq(products.id, reqItem.productId))
@@ -727,6 +738,7 @@ export async function reserveOrderItemsStock(
 
       const totalPrice = updatedVariant.price * reqItem.quantity;
       subtotal += totalPrice;
+      totalWeightGrams += (parentProduct.weightGrams ?? 500) * reqItem.quantity;
 
       preparedItems.push({
         productId: parentProduct.id,
@@ -785,6 +797,7 @@ export async function reserveOrderItemsStock(
 
       const totalPrice = updatedProduct.price * reqItem.quantity;
       subtotal += totalPrice;
+      totalWeightGrams += (updatedProduct.weightGrams ?? 500) * reqItem.quantity;
 
       preparedItems.push({
         productId: updatedProduct.id,
@@ -800,7 +813,7 @@ export async function reserveOrderItemsStock(
     }
   }
 
-  return { subtotal, preparedItems };
+  return { subtotal, totalWeightGrams, preparedItems };
 }
 
 export async function restoreOrderItemsStock(

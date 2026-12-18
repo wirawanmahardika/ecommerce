@@ -25,9 +25,10 @@ import {
   claimVoucherForOrder,
   releaseVoucherQuota,
 } from "@/src/modules/vouchers";
+import { createNotification } from "@/src/modules/notifications";
 import {
   getStorePaymentExpiryHours,
-  getStoreShippingFee,
+  getStoreShippingConfig,
 } from "@/src/modules/settings";
 import { db, type DbTransaction } from "@/src/shared/db";
 import {
@@ -36,11 +37,22 @@ import {
   PaginationParams,
 } from "@/src/shared/lib/response";
 import { cleanupReplacedS3Urls } from "@/src/shared/lib/s3";
-import { orderItems, orders, orderStatusHistory } from "./schema";
+import {
+  calculateShippingQuote,
+  type ShippingServiceId,
+} from "@/src/shared/lib/shipping";
+import {
+  orderItems,
+  orderReturns,
+  orders,
+  orderStatusHistory,
+} from "./schema";
 
 export type OrderStatus = (typeof orders.$inferSelect)["status"];
 export type PaymentMethod = (typeof orders.$inferSelect)["paymentMethod"];
 export type PaymentStatus = (typeof orders.$inferSelect)["paymentStatus"];
+export type OrderReturnStatus = (typeof orderReturns.$inferSelect)["status"];
+export type OrderReturnType = (typeof orderReturns.$inferSelect)["type"];
 
 const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   cod: "COD (Bayar di Tempat)",
@@ -149,6 +161,33 @@ export async function expireOverdueOrders(options?: {
         actorName: "Sistem",
       });
 
+      const [orderOwner] = await tx
+        .select({ userId: orders.userId })
+        .from(orders)
+        .where(eq(orders.id, transitioned.id))
+        .limit(1);
+
+      if (orderOwner) {
+        await createNotification(tx, {
+          audience: "customer",
+          userId: orderOwner.userId,
+          orderId: transitioned.id,
+          title: `Pesanan #${transitioned.id} Dibatalkan Otomatis`,
+          message:
+            "Batas waktu pembayaran telah berakhir sehingga pesanan dibatalkan otomatis.",
+          link: "/profile?tab=orders",
+        });
+      }
+
+      await createNotification(tx, {
+        audience: "admin",
+        orderId: transitioned.id,
+        title: `Pesanan #${transitioned.id} Kedaluwarsa`,
+        message:
+          "Pesanan dibatalkan otomatis karena melewati batas bayar. Stok & kuota voucher dikembalikan.",
+        link: "/admin/orders",
+      });
+
       cancelledIds.push(transitioned.id);
     }
 
@@ -221,6 +260,7 @@ export async function listOrders(
             comment: true,
           },
         },
+        returnRequest: true,
       },
     }),
   ]);
@@ -236,6 +276,8 @@ export async function createOrder(
   userId: string,
   input: {
     shippingAddress?: string;
+    shippingProvince?: string | null;
+    shippingService?: ShippingServiceId;
     addressId?: number | null;
     voucherCode?: string | null;
     paymentMethod: PaymentMethod;
@@ -249,6 +291,7 @@ export async function createOrder(
 ) {
   return db.transaction(async (tx) => {
     let resolvedShippingAddress = input.shippingAddress?.trim() ?? "";
+    let resolvedProvince = input.shippingProvince?.trim() || null;
 
     if (input.addressId != null) {
       const savedAddress = await getUserAddressForCheckout(
@@ -257,6 +300,7 @@ export async function createOrder(
         input.addressId
       );
       resolvedShippingAddress = formatSavedAddress(savedAddress);
+      resolvedProvince = savedAddress.province;
     }
 
     if (resolvedShippingAddress.length < 5) {
@@ -294,10 +338,8 @@ export async function createOrder(
       }
     }
 
-    const { subtotal, preparedItems } = await reserveOrderItemsStock(
-      tx,
-      Array.from(qtyByKey.values())
-    );
+    const { subtotal, totalWeightGrams, preparedItems } =
+      await reserveOrderItemsStock(tx, Array.from(qtyByKey.values()));
 
     let appliedVoucherId: number | null = null;
     let appliedVoucherCode: string | null = null;
@@ -314,10 +356,22 @@ export async function createOrder(
       discountAmount = claimed.discountAmount;
     }
 
-    const [shippingFee, paymentExpiryHours] = await Promise.all([
-      getStoreShippingFee(tx),
-      getStorePaymentExpiryHours(tx),
-    ]);
+    const [{ shippingFee: fallbackBaseRate, shippingConfig }, paymentExpiryHours] =
+      await Promise.all([
+        getStoreShippingConfig(tx),
+        getStorePaymentExpiryHours(tx),
+      ]);
+
+    const shippingQuote = calculateShippingQuote({
+      province: resolvedProvince,
+      totalWeightGrams,
+      subtotal,
+      serviceId: input.shippingService ?? "reguler",
+      config: shippingConfig,
+      fallbackBaseRate,
+    });
+    const shippingFee = shippingQuote.fee;
+    const shippingServiceLabel = `${shippingQuote.serviceName} (${shippingQuote.courierLabel})`;
     const totalAmount = Math.max(0, subtotal - discountAmount) + shippingFee;
 
     const paymentMethod = input.paymentMethod ?? "cod";
@@ -348,6 +402,10 @@ export async function createOrder(
         paymentExpiresAt,
         subtotal,
         shippingFee,
+        shippingService: shippingQuote.serviceId,
+        shippingServiceLabel,
+        shippingZone: shippingQuote.zoneId,
+        shippingWeightGrams: shippingQuote.totalWeightGrams,
         totalAmount,
         shippingAddress: resolvedShippingAddress,
       })
@@ -376,6 +434,28 @@ export async function createOrder(
       status: "pending",
       note: `Pesanan dibuat via ${paymentLabel}${voucherInfo}${proofInfo}`,
       actorId: userId,
+    });
+
+    await createNotification(tx, {
+      audience: "customer",
+      userId,
+      orderId: newOrder.id,
+      title: `Pesanan #${newOrder.id} Berhasil Dibuat`,
+      message:
+        paymentMethod === "cod"
+          ? "Pesanan COD kamu sudah kami terima dan segera diproses."
+          : proofUrl
+            ? "Bukti pembayaran sudah kami terima dan sedang menunggu validasi admin."
+            : `Segera selesaikan pembayaran dalam ${paymentExpiryHours} jam agar pesanan tidak dibatalkan otomatis.`,
+      link: "/profile?tab=orders",
+    });
+
+    await createNotification(tx, {
+      audience: "admin",
+      orderId: newOrder.id,
+      title: `Pesanan Baru #${newOrder.id}`,
+      message: `Pesanan baru via ${paymentLabel}${proofUrl ? " (bukti bayar terunggah)" : ""}.`,
+      link: "/admin/orders",
     });
 
     if (fromCart) {
@@ -456,6 +536,14 @@ export async function submitPaymentProof(params: {
       actorId: userId,
     });
 
+    await createNotification(tx, {
+      audience: "admin",
+      orderId: saved.id,
+      title: `Bukti Bayar Diunggah (#${saved.id})`,
+      message: `Pembeli mengunggah bukti pembayaran (${PAYMENT_METHOD_LABELS[saved.paymentMethod]}). Silakan validasi.`,
+      link: "/admin/orders",
+    });
+
     return {
       updated: saved,
       previousProofUrl: existing.paymentProofUrl,
@@ -533,6 +621,15 @@ export async function validateOrderPayment(params: {
         actorName: actor.username,
       });
 
+      await createNotification(tx, {
+        audience: "customer",
+        userId: saved.userId,
+        orderId: saved.id,
+        title: `Pembayaran #${saved.id} Terverifikasi`,
+        message: "Pembayaran kamu sudah divalidasi (Lunas). Pesanan segera diproses.",
+        link: "/profile?tab=orders",
+      });
+
       return saved;
     }
 
@@ -559,6 +656,15 @@ export async function validateOrderPayment(params: {
       note: `Bukti pembayaran ditolak oleh admin: ${rejectReason} (batas unggah ulang ${paymentExpiryHours} jam)`,
       actorId: actor.id,
       actorName: actor.username,
+    });
+
+    await createNotification(tx, {
+      audience: "customer",
+      userId: saved.userId,
+      orderId: saved.id,
+      title: `Bukti Bayar #${saved.id} Ditolak`,
+      message: `${rejectReason}. Silakan unggah ulang bukti dalam ${paymentExpiryHours} jam.`,
+      link: "/profile?tab=orders",
     });
 
     return saved;
@@ -700,6 +806,32 @@ export async function updateOrderStatus(params: {
       actorName: actor.username,
     });
 
+    if (actor.role === "admin") {
+      const titleByStatus: Partial<Record<OrderStatus, string>> = {
+        processing: `Pesanan #${transitioned.id} Sedang Diproses`,
+        shipped: `Pesanan #${transitioned.id} Telah Dikirim`,
+        delivered: `Pesanan #${transitioned.id} Tiba di Tujuan`,
+        completed: `Pesanan #${transitioned.id} Selesai`,
+        cancelled: `Pesanan #${transitioned.id} Dibatalkan`,
+      };
+      await createNotification(tx, {
+        audience: "customer",
+        userId: transitioned.userId,
+        orderId: transitioned.id,
+        title: titleByStatus[nextStatus] ?? `Status Pesanan #${transitioned.id}`,
+        message: statusNotes[nextStatus],
+        link: "/profile?tab=orders",
+      });
+    } else if (nextStatus === "completed") {
+      await createNotification(tx, {
+        audience: "admin",
+        orderId: transitioned.id,
+        title: `Pesanan #${transitioned.id} Diterima Pembeli`,
+        message: `Pembeli telah mengonfirmasi penerimaan pesanan #${transitioned.id}.`,
+        link: "/admin/orders",
+      });
+    }
+
     return transitioned;
   });
 }
@@ -739,6 +871,207 @@ export async function canUserAccessPaymentProof(
     .limit(1);
 
   return Boolean(match);
+}
+
+export async function canUserAccessReturnEvidence(
+  userId: string,
+  objectKey: string
+): Promise<boolean> {
+  const cleanKey = objectKey.replace(/^\/+/, "");
+  const apiPath = `/api/files/${cleanKey}`;
+  const publicBase = process.env.S3_PUBLIC_URL?.trim().replace(/\/+$/, "");
+  const possibleUrls = publicBase
+    ? [apiPath, `${publicBase}/${cleanKey}`]
+    : [apiPath];
+
+  const [match] = await db
+    .select({ id: orderReturns.id })
+    .from(orderReturns)
+    .where(
+      and(
+        eq(orderReturns.userId, userId),
+        inArray(orderReturns.evidenceUrl, possibleUrls)
+      )
+    )
+    .limit(1);
+
+  return Boolean(match);
+}
+
+export async function requestOrderReturn(params: {
+  orderId: number;
+  userId: string;
+  type: OrderReturnType;
+  reason: string;
+  description: string;
+  evidenceUrl?: string | null;
+}) {
+  const { orderId, userId, type, reason, description, evidenceUrl } = params;
+
+  return db.transaction(async (tx) => {
+    const [order] = await tx
+      .select()
+      .from(orders)
+      .where(eq(orders.id, orderId))
+      .limit(1);
+
+    if (!order) {
+      throw new AppError("Pesanan tidak ditemukan", 404);
+    }
+
+    if (order.userId !== userId) {
+      throw new AppError("Tidak memiliki izin mengakses pesanan ini", 403);
+    }
+
+    if (order.status !== "delivered" && order.status !== "completed") {
+      throw new AppError(
+        "Pengajuan retur/refund hanya dapat dilakukan untuk pesanan yang sudah tiba atau selesai",
+        400
+      );
+    }
+
+    const [existingReturn] = await tx
+      .select({ id: orderReturns.id })
+      .from(orderReturns)
+      .where(eq(orderReturns.orderId, orderId))
+      .limit(1);
+
+    if (existingReturn) {
+      throw new AppError(
+        "Pesanan ini sudah memiliki pengajuan retur/refund",
+        409
+      );
+    }
+
+    const [created] = await tx
+      .insert(orderReturns)
+      .values({
+        orderId,
+        userId,
+        type,
+        reason: reason.trim(),
+        description: description.trim(),
+        evidenceUrl: evidenceUrl?.trim() || null,
+        refundAmount: order.totalAmount,
+        status: "requested",
+      })
+      .returning();
+
+    await tx.insert(orderStatusHistory).values({
+      orderId,
+      status: order.status,
+      note: `Pembeli mengajukan ${type === "return_refund" ? "Retur & Refund" : "Refund Dana"}: ${reason.trim()}`,
+      actorId: userId,
+    });
+
+    await createNotification(tx, {
+      audience: "admin",
+      orderId,
+      title: `Pengajuan Retur Baru (#${orderId})`,
+      message: `Alasan: ${reason.trim()}. Silakan tinjau pengajuan retur/refund pembeli.`,
+      link: "/admin/orders",
+    });
+
+    return created;
+  });
+}
+
+const ALLOWED_RETURN_TRANSITIONS: Record<
+  OrderReturnStatus,
+  OrderReturnStatus[]
+> = {
+  requested: ["approved", "rejected"],
+  approved: ["refunded"],
+  rejected: [],
+  refunded: [],
+};
+
+export async function updateOrderReturnStatus(params: {
+  orderId: number;
+  status: "approved" | "rejected" | "refunded";
+  adminNote?: string | null;
+  actor: SessionUser;
+}) {
+  const { orderId, status, adminNote, actor } = params;
+
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(orderReturns)
+      .where(eq(orderReturns.orderId, orderId))
+      .limit(1);
+
+    if (!existing) {
+      throw new AppError("Pengajuan retur tidak ditemukan", 404);
+    }
+
+    const allowed = ALLOWED_RETURN_TRANSITIONS[existing.status] ?? [];
+    if (!allowed.includes(status)) {
+      throw new AppError(
+        `Status retur dari "${existing.status}" ke "${status}" tidak diperbolehkan`,
+        400
+      );
+    }
+
+    const [order] = await tx
+      .select({ status: orders.status })
+      .from(orders)
+      .where(eq(orders.id, orderId))
+      .limit(1);
+
+    const isFinal = status === "rejected" || status === "refunded";
+    const cleanedNote = adminNote?.trim() || null;
+
+    const [updated] = await tx
+      .update(orderReturns)
+      .set({
+        status,
+        adminNote: cleanedNote ?? existing.adminNote,
+        resolvedAt: isFinal ? new Date() : existing.resolvedAt,
+        updatedAt: new Date(),
+      })
+      .where(eq(orderReturns.id, existing.id))
+      .returning();
+
+    const noteByStatus: Record<typeof status, string> = {
+      approved: cleanedNote
+        ? `Pengajuan retur/refund disetujui admin: ${cleanedNote}`
+        : "Pengajuan retur/refund disetujui admin — menunggu proses pengembalian dana",
+      rejected: cleanedNote
+        ? `Pengajuan retur/refund ditolak admin: ${cleanedNote}`
+        : "Pengajuan retur/refund ditolak admin",
+      refunded: cleanedNote
+        ? `Dana refund telah dikembalikan: ${cleanedNote}`
+        : "Dana refund telah selesai dikembalikan ke pembeli",
+    };
+
+    const titleByStatus: Record<typeof status, string> = {
+      approved: `Retur #${orderId} Disetujui`,
+      rejected: `Retur #${orderId} Ditolak`,
+      refunded: `Refund #${orderId} Selesai`,
+    };
+
+    if (order) {
+      await tx.insert(orderStatusHistory).values({
+        orderId,
+        status: order.status,
+        note: noteByStatus[status],
+        actorId: actor.id,
+        actorName: actor.username,
+      });
+    }
+
+    await createNotification(tx, {
+      audience: "customer",
+      userId: existing.userId,
+      orderId,
+      title: titleByStatus[status],
+      message: noteByStatus[status],
+      link: "/profile?tab=orders",
+    });
+
+    return updated;
+  });
 }
 
 // --- Cross-module domain contracts ---

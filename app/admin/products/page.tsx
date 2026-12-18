@@ -16,6 +16,7 @@ interface ProductRow {
   description: string | null;
   price: number;
   stock: number;
+  weightGrams?: number;
   imageUrl: string | null;
   isFeatured: boolean;
   brandId: number;
@@ -67,6 +68,7 @@ export default function AdminProductsPage() {
   const [categoryName, setCategoryName] = useState("");
   const [price, setPrice] = useState("");
   const [stock, setStock] = useState("");
+  const [weightGrams, setWeightGrams] = useState("500");
   const [imageUrl, setImageUrl] = useState("");
   const [isFeatured, setIsFeatured] = useState(false);
   const [images, setImages] = useState<ProductImageForm[]>([]);
@@ -118,6 +120,7 @@ export default function AdminProductsPage() {
     setCategoryName("");
     setPrice("");
     setStock("");
+    setWeightGrams("500");
     setImageUrl("");
     setIsFeatured(false);
     setImages([]);
@@ -141,6 +144,7 @@ export default function AdminProductsPage() {
     );
     setPrice(String(p.price));
     setStock(String(p.stock));
+    setWeightGrams(String(p.weightGrams ?? 500));
     setImageUrl(p.imageUrl ?? "");
     setIsFeatured(p.isFeatured);
     setImages([]);
@@ -192,6 +196,7 @@ export default function AdminProductsPage() {
         categoryName: categoryName.trim(),
         price: Number(price),
         stock: Number(stock),
+        weightGrams: Math.max(10, Number(weightGrams) || 500),
         imageUrl: imageUrl || null,
         isFeatured,
         images: images
@@ -516,7 +521,7 @@ export default function AdminProductsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
                   <label className="label text-xs font-semibold">
                     Harga Dasar (Rp)
@@ -540,6 +545,21 @@ export default function AdminProductsPage() {
                     min={0}
                     value={stock}
                     onChange={(e) => setStock(e.target.value)}
+                    className="input input-bordered input-sm w-full"
+                  />
+                </div>
+                <div>
+                  <label className="label text-xs font-semibold">
+                    Berat (gram)
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={10}
+                    max={100000}
+                    step={50}
+                    value={weightGrams}
+                    onChange={(e) => setWeightGrams(e.target.value)}
                     className="input input-bordered input-sm w-full"
                   />
                 </div>
