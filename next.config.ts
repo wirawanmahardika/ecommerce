@@ -54,6 +54,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  serverExternalPackages: ["sharp"],
   ...(!isProduction
     ? {
         experimental: {

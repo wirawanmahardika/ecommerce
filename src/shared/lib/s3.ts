@@ -1,5 +1,4 @@
 import { S3Client } from "bun";
-import sharp from "sharp";
 import { getServerEnv } from "./env";
 import { AppError } from "./response";
 
@@ -125,8 +124,12 @@ async function sanitizeImageBuffer(
   detectedMime: AllowedImageMime
 ): Promise<{ data: Uint8Array; mime: AllowedImageMime }> {
   try {
+    const { default: sharp } = await import("sharp");
     if (detectedMime === "image/gif") {
-      const sanitized = await sharp(bytes, { animated: true, limitInputPixels: 40_000_000 })
+      const sanitized = await sharp(bytes, {
+        animated: true,
+        limitInputPixels: 40_000_000,
+      })
         .gif()
         .toBuffer();
       return { data: new Uint8Array(sanitized), mime: "image/gif" };
@@ -137,7 +140,8 @@ async function sanitizeImageBuffer(
       .webp({ quality: 85 })
       .toBuffer();
     return { data: new Uint8Array(sanitized), mime: "image/webp" };
-  } catch {
+  } catch (err) {
+    console.error("[Upload:Sanitize]", err);
     throw new AppError("Isi file gambar tidak valid atau rusak", 400);
   }
 }
