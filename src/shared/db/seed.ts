@@ -3,10 +3,19 @@ import { admins, brands, categories, products, users } from "./schema";
 import { slugify } from "../lib/utils";
 
 async function seed() {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "Seed database diblokir di lingkungan production untuk mencegah akun dengan kredensial default."
+    );
+  }
+
   console.log("Seeding database...");
 
-  const adminPass = await Bun.password.hash("wirawan123");
-  const userPass = await Bun.password.hash("wirawan123");
+  const adminRawPass = process.env.SEED_ADMIN_PASSWORD?.trim() || "wirawan123";
+  const userRawPass = process.env.SEED_USER_PASSWORD?.trim() || "wirawan123";
+
+  const adminPass = await Bun.password.hash(adminRawPass);
+  const userPass = await Bun.password.hash(userRawPass);
 
   await db
     .insert(admins)

@@ -15,7 +15,11 @@ export const paymentStatusSchema = z.enum([
 
 export const checkoutSchema = z
   .object({
-    shippingAddress: z.string().trim().optional(),
+    shippingAddress: z
+      .string()
+      .trim()
+      .max(1000, "Alamat pengiriman maksimal 1000 karakter")
+      .optional(),
     shippingProvince: z
       .string()
       .trim()
@@ -43,7 +47,13 @@ export const checkoutSchema = z
       .nullable()
       .optional(),
     paymentMethod: paymentMethodSchema.default("cod"),
-    paymentProofUrl: z.string().trim().min(1).nullable().optional(),
+    paymentProofUrl: z
+      .string()
+      .trim()
+      .min(1)
+      .max(500, "URL bukti pembayaran tidak valid")
+      .nullable()
+      .optional(),
     cartItemIds: z
       .array(
         z.coerce
@@ -116,7 +126,8 @@ export const uploadPaymentProofSchema = z.object({
   paymentProofUrl: z
     .string()
     .trim()
-    .min(1, "Bukti pembayaran wajib diunggah"),
+    .min(1, "Bukti pembayaran wajib diunggah")
+    .max(500, "URL bukti pembayaran tidak valid"),
 });
 
 export const validatePaymentSchema = z.object({
@@ -150,7 +161,12 @@ export const createOrderReturnSchema = z.object({
     .trim()
     .min(10, "Jelaskan kendala minimal 10 karakter")
     .max(1000, "Deskripsi kendala maksimal 1000 karakter"),
-  evidenceUrl: z.string().trim().nullable().optional(),
+  evidenceUrl: z
+    .string()
+    .trim()
+    .max(500, "URL bukti retur tidak valid")
+    .nullable()
+    .optional(),
   items: z
     .array(
       z.object({

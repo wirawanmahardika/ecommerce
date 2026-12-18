@@ -11,6 +11,7 @@ import {
   SQL,
   sql,
 } from "drizzle-orm";
+import { assertOwnedUploadUrl } from "@/src/modules/media";
 import { sendTransactionalEmail } from "@/src/modules/notifications";
 import { db } from "@/src/shared/db";
 import {
@@ -31,14 +32,40 @@ function hashToken(token: string): string {
   return new Bun.CryptoHasher("sha256").update(token).digest("hex");
 }
 
+/**
+ * Hash dummy untuk menyamakan waktu respons login saat akun tidak ditemukan,
+ * sehingga penyerang tidak bisa menebak username/email terdaftar via timing.
+ */
+let dummyPasswordHashPromise: Promise<string> | undefined;
+function getDummyPasswordHash(): Promise<string> {
+  dummyPasswordHashPromise ??= Bun.password.hash(generateSecureToken());
+  return dummyPasswordHashPromise;
+}
+
+async function verifyPasswordConstantTime(
+  password: string,
+  storedHash: string | null | undefined
+): Promise<boolean> {
+  if (!storedHash) {
+    await Bun.password.verify(password, await getDummyPasswordHash());
+    return false;
+  }
+  return Bun.password.verify(password, storedHash);
+}
+
 export async function authenticateUser(identifier: string, password: string) {
   const [user] = await db
     .select()
     .from(users)
-    .where(or(eq(users.username, identifier), eq(users.email, identifier)))
+    .where(
+      or(
+        eq(users.username, identifier),
+        eq(users.email, identifier.toLowerCase())
+      )
+    )
     .limit(1);
 
-  if (!user || !(await Bun.password.verify(password, user.password))) {
+  if (!(await verifyPasswordConstantTime(password, user?.password)) || !user) {
     throw new AppError("Username/email atau password salah", 401);
   }
 
@@ -54,10 +81,18 @@ export async function authenticateAdmin(identifier: string, password: string) {
   const [admin] = await db
     .select()
     .from(admins)
-    .where(or(eq(admins.username, identifier), eq(admins.email, identifier)))
+    .where(
+      or(
+        eq(admins.username, identifier),
+        eq(admins.email, identifier.toLowerCase())
+      )
+    )
     .limit(1);
 
-  if (!admin || !(await Bun.password.verify(password, admin.password))) {
+  if (
+    !(await verifyPasswordConstantTime(password, admin?.password)) ||
+    !admin
+  ) {
     throw new AppError("Username/email atau password admin salah", 401);
   }
 
@@ -155,12 +190,22 @@ export async function updateUserProfile(
   const normalizedEmail = input.email.trim().toLowerCase();
   const emailChanged = normalizedEmail !== existing.email.trim().toLowerCase();
 
-  const nextAvatarUrl =
+  const requestedAvatarUrl =
     input.avatarUrl === undefined
       ? existing.avatarUrl
       : input.avatarUrl && input.avatarUrl.trim() !== ""
         ? input.avatarUrl.trim()
         : null;
+
+  // Avatar baru wajib berupa file hasil unggahan user ini sendiri (folder avatars)
+  const nextAvatarUrl =
+    requestedAvatarUrl && requestedAvatarUrl !== existing.avatarUrl
+      ? await assertOwnedUploadUrl(db, {
+          url: requestedAvatarUrl,
+          folder: "avatars",
+          owner: { type: "user", id: userId },
+        })
+      : requestedAvatarUrl;
 
   const [updated] = await db
     .update(users)
@@ -215,10 +260,21 @@ export async function changeUserPassword(
   }
 
   const nextHash = await Bun.password.hash(input.newPassword);
-  await db
-    .update(users)
-    .set({ password: nextHash, updatedAt: new Date() })
-    .where(eq(users.id, userId));
+  const now = new Date();
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(users)
+      .set({ password: nextHash, updatedAt: now })
+      .where(eq(users.id, userId));
+
+    // Cabut semua session aktif (termasuk yang mungkin dicuri);
+    // route handler menerbitkan session baru untuk perangkat saat ini.
+    await tx
+      .update(sessions)
+      .set({ revokedAt: now })
+      .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)));
+  });
 
   return { changed: true };
 }
@@ -236,9 +292,9 @@ export async function requestPasswordReset(email: string, originUrl: string) {
     .limit(1);
 
   if (!user) {
+    // Respons identik dengan email terdaftar untuk mencegah user enumeration
     return {
       requested: true,
-      emailDelivered: false,
       devActionUrl: null as string | null,
     };
   }
@@ -279,7 +335,6 @@ export async function requestPasswordReset(email: string, originUrl: string) {
 
   return {
     requested: true,
-    emailDelivered: delivery.delivered,
     devActionUrl:
       delivery.provider === "console" && process.env.NODE_ENV !== "production"
         ? resetUrl

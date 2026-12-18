@@ -1,5 +1,6 @@
 import { and, count, desc, eq, isNull } from "drizzle-orm";
 import { db, type DbExecutor } from "@/src/shared/db";
+import { isProduction } from "@/src/shared/lib/env";
 import { AppError } from "@/src/shared/lib/response";
 import { notifications } from "./schema";
 
@@ -25,7 +26,8 @@ export interface TransactionalEmailInput {
 
 /**
  * Mengirim email transaksional melalui Resend jika RESEND_API_KEY dikonfigurasi.
- * Di lingkungan lokal tanpa API key, hanya mencatat log agar alur tetap berjalan mulus.
+ * Di lingkungan lokal tanpa API key, mencatat log agar alur tetap berjalan mulus.
+ * Di production tanpa API key, melempar error agar token sensitif tidak bocor ke log.
  */
 export async function sendTransactionalEmail(
   input: TransactionalEmailInput
@@ -35,6 +37,16 @@ export async function sendTransactionalEmail(
     process.env.EMAIL_FROM?.trim() || "TokoSedia <no-reply@tokosedia.local>";
 
   if (!apiKey) {
+    if (isProduction) {
+      console.error(
+        `[Email:Production] RESEND_API_KEY belum dikonfigurasi; email "${input.subject}" tidak terkirim.`
+      );
+      throw new AppError(
+        "Layanan email belum dikonfigurasi. Hubungi administrator.",
+        503
+      );
+    }
+
     console.info(
       `[Email:Console] To: ${input.to} | Subject: ${input.subject}\n${input.text}`
     );

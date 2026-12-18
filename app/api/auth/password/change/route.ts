@@ -3,6 +3,7 @@ import {
   changePasswordSchema,
   changeUserPassword,
   requireAuth,
+  setSessionCookie,
 } from "@/src/modules/auth";
 import { fail, handleApiError, ok } from "@/src/shared/lib/response";
 
@@ -18,6 +19,8 @@ export async function POST(req: NextRequest) {
     }
 
     const result = await changeUserPassword(auth.user.id, parsed.data);
+    // Semua session lama telah dicabut; terbitkan session baru untuk perangkat ini
+    await setSessionCookie({ id: auth.user.id });
     return ok(result, "Password berhasil diubah");
   } catch (err) {
     return handleApiError(err);

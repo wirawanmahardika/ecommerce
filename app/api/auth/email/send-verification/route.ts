@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { requestEmailVerification, requireAuth } from "@/src/modules/auth";
+import { getAppBaseUrl } from "@/src/shared/lib/env";
 import { handleApiError, ok } from "@/src/shared/lib/response";
 
 export async function POST(req: NextRequest) {
@@ -7,8 +8,7 @@ export async function POST(req: NextRequest) {
   if (auth.error) return auth.error;
 
   try {
-    const origin =
-      process.env.NEXT_PUBLIC_APP_URL?.trim() || req.nextUrl.origin;
+    const origin = getAppBaseUrl(req.nextUrl.origin);
     const result = await requestEmailVerification(auth.user.id, origin);
     return ok(
       result,

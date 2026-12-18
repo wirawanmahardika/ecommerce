@@ -16,6 +16,7 @@ import {
   getUserAddressForCheckout,
 } from "@/src/modules/addresses";
 import type { SessionUser } from "@/src/modules/auth";
+import { assertOwnedUploadUrl } from "@/src/modules/media";
 import { clearUserCart, getCartCheckoutItems } from "@/src/modules/cart";
 import {
   reserveOrderItemsStock,
@@ -577,8 +578,15 @@ export async function createOrder(
     const totalAmount = Math.max(0, subtotal - discountAmount) + shippingFee;
 
     const paymentMethod = input.paymentMethod ?? "cod";
-    const proofUrl =
+    const rawProofUrl =
       paymentMethod === "cod" ? null : input.paymentProofUrl?.trim() || null;
+    const proofUrl = rawProofUrl
+      ? await assertOwnedUploadUrl(tx, {
+          url: rawProofUrl,
+          folder: "payments",
+          owner: { type: "user", id: userId },
+        })
+      : null;
     const initialPaymentStatus: PaymentStatus =
       paymentMethod === "cod"
         ? "unpaid"
@@ -721,10 +729,16 @@ export async function submitPaymentProof(params: {
       throw new AppError("Pembayaran pesanan ini sudah tervalidasi", 400);
     }
 
+    const verifiedProofUrl = await assertOwnedUploadUrl(tx, {
+      url: paymentProofUrl,
+      folder: "payments",
+      owner: { type: "user", id: userId },
+    });
+
     const [saved] = await tx
       .update(orders)
       .set({
-        paymentProofUrl: paymentProofUrl.trim(),
+        paymentProofUrl: verifiedProofUrl,
         paymentStatus: "waiting_verification",
         paymentNote: null,
         updatedAt: new Date(),
@@ -1320,6 +1334,14 @@ export async function requestOrderReturn(params: {
       (isFullReturn ? order.shippingFee : 0);
     const refundAmount = Math.min(order.totalAmount, Math.max(0, rawRefund));
 
+    const verifiedEvidenceUrl = evidenceUrl?.trim()
+      ? await assertOwnedUploadUrl(tx, {
+          url: evidenceUrl,
+          folder: "returns",
+          owner: { type: "user", id: userId },
+        })
+      : null;
+
     const [created] = await tx
       .insert(orderReturns)
       .values({
@@ -1328,7 +1350,7 @@ export async function requestOrderReturn(params: {
         type,
         reason: reason.trim(),
         description: description.trim(),
-        evidenceUrl: evidenceUrl?.trim() || null,
+        evidenceUrl: verifiedEvidenceUrl,
         items: returnSnapshots,
         refundAmount,
         refundBankName: refundBankName?.trim() || null,

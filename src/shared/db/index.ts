@@ -1,6 +1,11 @@
 import { SQL } from "bun";
 import { defineRelations } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
+import {
+  DEV_DEFAULTS,
+  getServerEnv,
+  isBuildPhase,
+} from "@/src/shared/lib/env";
 import * as schema from "./schema";
 
 export const relations = defineRelations(schema, (r) => ({
@@ -194,9 +199,11 @@ export const relations = defineRelations(schema, (r) => ({
   },
 }));
 
-const databaseUrl =
-  process.env.DATABASE_URL ??
-  "postgresql://postgres:postgres@localhost:5430/shop";
+// Saat `next build`, secret runtime boleh belum ada (koneksi dibuat lazy oleh Bun SQL).
+// Di runtime production, getServerEnv() gagal cepat bila DATABASE_URL kosong.
+const databaseUrl = isBuildPhase
+  ? (process.env.DATABASE_URL ?? DEV_DEFAULTS.DATABASE_URL)
+  : getServerEnv().DATABASE_URL;
 
 const globalForDb = globalThis as unknown as {
   sql: SQL | undefined;
