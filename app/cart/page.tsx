@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   Banknote,
@@ -77,9 +77,12 @@ interface AppliedVoucher {
 
 type PaymentMethod = "cod" | "transfer" | "qris";
 
-export default function CartPage() {
+function CartPageContent({ preselectId }: { preselectId: number | null }) {
   const { settings } = useStoreSettings();
   const [items, setItems] = useState<CartItemRow[]>([]);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [selectionInitialized, setSelectionInitialized] = useState(false);
+  const [buyerNote, setBuyerNote] = useState("");
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState<number | "manual">(
     "manual"
@@ -118,7 +121,19 @@ export default function CartPage() {
 
         if (cartRes.ok) {
           const cartJson = await cartRes.json();
-          setItems(cartJson.data ?? []);
+          const loaded = (cartJson.data ?? []) as CartItemRow[];
+          setItems(loaded);
+          setSelectedIds((prev) => {
+            if (!selectionInitialized) {
+              if (preselectId && loaded.some((i) => i.id === preselectId)) {
+                return [preselectId];
+              }
+              return loaded.map((i) => i.id);
+            }
+            const validIds = new Set(loaded.map((i) => i.id));
+            return prev.filter((id) => validIds.has(id));
+          });
+          setSelectionInitialized(true);
         }
 
         if (addrRes.ok) {
@@ -138,14 +153,37 @@ export default function CartPage() {
       .finally(() => {
         setLoading(false);
       });
-  }, [router]);
+  }, [router, preselectId, selectionInitialized]);
 
   useEffect(() => {
     loadCart();
   }, [loadCart]);
 
-  const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
-  const totalWeightGrams = items.reduce(
+  const selectedItems = items.filter((i) => selectedIds.includes(i.id));
+  const allSelected = items.length > 0 && selectedItems.length === items.length;
+
+  const toggleSelectAll = () => {
+    setAppliedVoucher(null);
+    setVoucherMsg(null);
+    if (allSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(items.map((i) => i.id));
+    }
+  };
+
+  const toggleSelectItem = (cartItemId: number) => {
+    setAppliedVoucher(null);
+    setVoucherMsg(null);
+    setSelectedIds((prev) =>
+      prev.includes(cartItemId)
+        ? prev.filter((id) => id !== cartItemId)
+        : [...prev, cartItemId]
+    );
+  };
+
+  const subtotal = selectedItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
+  const totalWeightGrams = selectedItems.reduce(
     (sum, i) => sum + (i.weightGrams ?? 500) * i.quantity,
     0
   );
@@ -169,9 +207,10 @@ export default function CartPage() {
   const discountAmount = appliedVoucher
     ? Math.min(appliedVoucher.discountAmount, subtotal)
     : 0;
-  const shippingFee = items.length > 0 ? selectedShipping.fee : 0;
+  const shippingFee = selectedItems.length > 0 ? selectedShipping.fee : 0;
   const total = Math.max(0, subtotal - discountAmount) + shippingFee;
   const cartCount = items.reduce((sum, i) => sum + i.quantity, 0);
+  const selectedCount = selectedItems.reduce((sum, i) => sum + i.quantity, 0);
   const freeShippingMin = settings.shippingConfig?.freeShippingMinSubtotal ?? 0;
   const freeShippingRemaining =
     freeShippingMin > 0 ? Math.max(0, freeShippingMin - subtotal) : 0;
@@ -271,6 +310,10 @@ export default function CartPage() {
 
   const handleCheckout = async () => {
     setErrorMsg(null);
+    if (selectedIds.length === 0) {
+      setErrorMsg("Pilih minimal 1 produk di keranjang untuk checkout");
+      return;
+    }
     const usingSaved = selectedAddressId !== "manual";
     if (!usingSaved && shippingAddress.trim().length < 5) {
       setErrorMsg("Masukkan alamat pengiriman minimal 5 karakter");
@@ -288,6 +331,8 @@ export default function CartPage() {
           shippingProvince: usingSaved ? null : manualProvince,
           shippingService,
           voucherCode: appliedVoucher ? appliedVoucher.code : null,
+          buyerNote: buyerNote.trim() || null,
+          cartItemIds: selectedIds,
           paymentMethod,
           paymentProofUrl:
             paymentMethod === "cod" ? null : paymentProofUrl || null,
@@ -415,29 +460,51 @@ export default function CartPage() {
             <div className="space-y-6 lg:col-span-8">
               {/* STEP 1: Cart Items */}
               <section className="overflow-hidden rounded-3xl border border-base-300/85 bg-base-100 shadow-xs">
-                <div className="flex items-center justify-between border-b border-base-200 px-6 py-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-base-200 px-6 py-4">
                   <div className="flex items-center gap-3">
                     <span className="flex h-7 w-7 items-center justify-center rounded-full bg-neutral text-xs font-extrabold text-neutral-content">
                       1
                     </span>
                     <div>
                       <h2 className="text-base font-extrabold">
-                        Daftar Produk ({cartCount} item)
+                        Daftar Produk ({selectedCount}/{cartCount} item dipilih)
                       </h2>
                     </div>
                   </div>
-                  <span className="text-xs font-semibold text-base-content/55 tabular-nums">
-                    Subtotal: {formatCurrency(subtotal)}
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <label className="flex cursor-pointer items-center gap-2 text-xs font-bold">
+                      <input
+                        type="checkbox"
+                        checked={allSelected}
+                        onChange={toggleSelectAll}
+                        className="checkbox checkbox-primary checkbox-xs"
+                      />
+                      Pilih Semua
+                    </label>
+                    <span className="text-xs font-semibold text-base-content/55 tabular-nums">
+                      Subtotal: {formatCurrency(subtotal)}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="divide-y divide-base-200 px-6">
-                  {items.map((item) => (
+                  {items.map((item) => {
+                    const isChecked = selectedIds.includes(item.id);
+                    return (
                     <div
                       key={item.id}
-                      className="flex flex-col gap-4 py-5 sm:flex-row sm:items-center"
+                      className={`flex flex-col gap-4 py-5 transition sm:flex-row sm:items-center ${
+                        isChecked ? "" : "opacity-55"
+                      }`}
                     >
                       <div className="flex flex-1 items-center gap-4">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => toggleSelectItem(item.id)}
+                          aria-label={`Pilih ${item.name}`}
+                          className="checkbox checkbox-primary checkbox-sm shrink-0"
+                        />
                         <Link
                           href={`/toko/${item.slug || item.productId}`}
                           className="flex h-22 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-base-200 bg-base-200/70 p-2.5"
@@ -537,7 +604,8 @@ export default function CartPage() {
                         </div>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </section>
 
@@ -1125,9 +1193,23 @@ export default function CartPage() {
                   Ringkasan Pembayaran
                 </h2>
 
+                <fieldset className="fieldset mt-3">
+                  <legend className="fieldset-legend text-xs font-bold">
+                    Catatan untuk Penjual (Opsional)
+                  </legend>
+                  <textarea
+                    rows={2}
+                    maxLength={500}
+                    value={buyerNote}
+                    onChange={(e) => setBuyerNote(e.target.value)}
+                    placeholder="Contoh: Bungkus kado, atau warna cadangan hitam jika habis..."
+                    className="textarea textarea-bordered textarea-sm w-full rounded-xl text-xs"
+                  />
+                </fieldset>
+
                 <div className="mt-4 space-y-2.5 text-sm">
                   <div className="flex items-center justify-between text-base-content/70">
-                    <span>Subtotal ({cartCount} barang)</span>
+                    <span>Subtotal ({selectedCount} barang)</span>
                     <span className="font-semibold tabular-nums">
                       {formatCurrency(subtotal)}
                     </span>
@@ -1190,7 +1272,9 @@ export default function CartPage() {
 
                 <button
                   type="button"
-                  disabled={checkingOut || uploadingProof}
+                  disabled={
+                    checkingOut || uploadingProof || selectedItems.length === 0
+                  }
                   onClick={handleCheckout}
                   className="btn btn-primary mt-5 h-12 w-full rounded-2xl font-bold shadow-md shadow-primary/20"
                 >
@@ -1229,5 +1313,31 @@ export default function CartPage() {
 
       <Footer />
     </div>
+  );
+}
+
+function CartPageBridge() {
+  const searchParams = useSearchParams();
+  const selectRaw = searchParams.get("select");
+  const parsed = selectRaw ? parseInt(selectRaw, 10) : NaN;
+  const preselectId = Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  return <CartPageContent preselectId={preselectId} />;
+}
+
+export default function CartPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen flex-col bg-base-200">
+          <Navbar />
+          <div className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
+            <div className="skeleton h-96 w-full rounded-3xl" />
+          </div>
+          <Footer />
+        </div>
+      }
+    >
+      <CartPageBridge />
+    </Suspense>
   );
 }

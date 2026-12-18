@@ -7,15 +7,24 @@ export const relations = defineRelations(schema, (r) => ({
   users: {
     orders: r.many.orders(),
     cartItems: r.many.cartItems(),
+    wishlistItems: r.many.wishlistItems(),
     addresses: r.many.userAddresses(),
     reviews: r.many.productReviews(),
     sessions: r.many.sessions(),
+    authTokens: r.many.authTokens(),
     notifications: r.many.notifications(),
     orderReturns: r.many.orderReturns(),
+    voucherRedemptions: r.many.voucherRedemptions(),
   },
   sessions: {
     user: r.one.users({
       from: r.sessions.userId,
+      to: r.users.id,
+    }),
+  },
+  authTokens: {
+    user: r.one.users({
+      from: r.authTokens.userId,
       to: r.users.id,
     }),
   },
@@ -36,6 +45,17 @@ export const relations = defineRelations(schema, (r) => ({
   },
   vouchers: {
     orders: r.many.orders(),
+    redemptions: r.many.voucherRedemptions(),
+  },
+  voucherRedemptions: {
+    voucher: r.one.vouchers({
+      from: r.voucherRedemptions.voucherId,
+      to: r.vouchers.id,
+    }),
+    user: r.one.users({
+      from: r.voucherRedemptions.userId,
+      to: r.users.id,
+    }),
   },
   brands: {
     products: r.many.products(),
@@ -64,6 +84,7 @@ export const relations = defineRelations(schema, (r) => ({
     variants: r.many.productVariants(),
     orderItems: r.many.orderItems(),
     cartItems: r.many.cartItems(),
+    wishlistItems: r.many.wishlistItems(),
     reviews: r.many.productReviews(),
   },
   productImages: {
@@ -92,6 +113,16 @@ export const relations = defineRelations(schema, (r) => ({
     variant: r.one.productVariants({
       from: r.cartItems.variantId,
       to: r.productVariants.id,
+    }),
+  },
+  wishlistItems: {
+    user: r.one.users({
+      from: r.wishlistItems.userId,
+      to: r.users.id,
+    }),
+    product: r.one.products({
+      from: r.wishlistItems.productId,
+      to: r.products.id,
     }),
   },
   orders: {

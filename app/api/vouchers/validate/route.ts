@@ -19,7 +19,8 @@ export async function POST(req: NextRequest) {
 
     const result = await validateVoucherForSubtotal(
       parsed.data.code,
-      parsed.data.subtotal
+      parsed.data.subtotal,
+      auth.user.id
     );
 
     return ok(

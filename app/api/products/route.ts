@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { requireAdmin } from "@/src/modules/auth";
+import { getAdminSessionUser, requireAdmin } from "@/src/modules/auth";
 import {
   createProduct,
   listProducts,
@@ -30,6 +30,21 @@ export async function GET(req: NextRequest) {
     const minPriceRaw = sp.get("minPrice");
     const maxPriceRaw = sp.get("maxPrice");
 
+    const wantsInactive =
+      sp.get("includeInactive") === "true" ||
+      sp.get("status") === "inactive" ||
+      sp.get("status") === "all";
+    const adminUser = wantsInactive ? await getAdminSessionUser() : null;
+    const isAdmin = Boolean(adminUser);
+
+    const statusParam = sp.get("status");
+    const isActiveFilter =
+      isAdmin && statusParam === "inactive"
+        ? false
+        : isAdmin && statusParam === "active"
+          ? true
+          : undefined;
+
     const { items, meta } = await listProducts(
       {
         q: sp.get("q"),
@@ -39,6 +54,8 @@ export async function GET(req: NextRequest) {
         maxPrice: maxPriceRaw ? parseInt(maxPriceRaw, 10) : null,
         featured: sp.get("featured") === "true",
         inStock: sp.get("inStock") === "true",
+        includeInactive: isAdmin && wantsInactive,
+        isActive: isActiveFilter,
         sort: sp.get("sort"),
       },
       pagination

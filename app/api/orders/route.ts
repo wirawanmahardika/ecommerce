@@ -40,6 +40,7 @@ export async function GET(req: NextRequest) {
         paymentStatus: parsedPaymentStatus?.success
           ? parsedPaymentStatus.data
           : undefined,
+        includeArchived: isAdminScope && sp.get("includeArchived") === "true",
       },
       pagination
     );

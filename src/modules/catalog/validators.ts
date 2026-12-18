@@ -45,6 +45,12 @@ export const productImageSchema = z.object({
 });
 
 export const productVariantSchema = z.object({
+  id: z.coerce
+    .number()
+    .int()
+    .positive("ID varian tidak valid")
+    .max(MAX_PG_INT, "ID varian tidak valid")
+    .optional(),
   sku: z
     .string()
     .trim()
@@ -66,6 +72,13 @@ export const productVariantSchema = z.object({
     .int("Stok varian harus bilangan bulat")
     .min(0, "Stok varian tidak boleh negatif")
     .max(MAX_PG_INT, "Stok varian melebihi batas maksimum"),
+  weightGrams: z.coerce
+    .number()
+    .int("Berat varian harus bilangan bulat (gram)")
+    .min(10, "Berat varian minimal 10 gram")
+    .max(100_000, "Berat varian maksimal 100.000 gram (100 kg)")
+    .nullable()
+    .optional(),
   imageUrl: z.string().trim().nullable().optional(),
 });
 
@@ -118,6 +131,7 @@ const productBaseSchema = z.object({
     .default(500),
   imageUrl: z.string().trim().nullable().optional(),
   isFeatured: z.boolean().optional(),
+  isActive: z.boolean().optional(),
   images: z.array(productImageSchema).optional(),
   variants: z.array(productVariantSchema).optional(),
 });

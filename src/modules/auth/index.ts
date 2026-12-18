@@ -18,6 +18,7 @@ export {
 export {
   authenticateAdmin,
   authenticateUser,
+  changeUserPassword,
   countUsers,
   deleteCustomer,
   getAdminProfileById,
@@ -25,11 +26,19 @@ export {
   getUserPublicProfilesMap,
   listCustomers,
   registerUser,
+  requestEmailVerification,
+  requestPasswordReset,
+  resetUserPassword,
   updateUserProfile,
+  verifyUserEmail,
 } from "./service";
 
 export {
+  changePasswordSchema,
+  forgotPasswordSchema,
   loginSchema,
+  resetPasswordSchema,
   signupSchema,
   updateProfileSchema,
+  verifyEmailSchema,
 } from "./validators";

@@ -27,6 +27,8 @@ export interface StoreSettingsData {
   shippingFee: number;
   shippingConfig: ShippingConfig;
   paymentExpiryHours: number;
+  autoCompleteDays: number;
+  returnWindowDays: number;
   bankAccounts: BankAccountSetting[];
   qrisMerchantName: string;
   qrisNmid: string;
@@ -53,6 +55,8 @@ export const DEFAULT_STORE_SETTINGS: StoreSettingsData = {
   shippingFee: 15000,
   shippingConfig: DEFAULT_SHIPPING_CONFIG,
   paymentExpiryHours: 24,
+  autoCompleteDays: 3,
+  returnWindowDays: 7,
   bankAccounts: [
     {
       bankName: "BCA",

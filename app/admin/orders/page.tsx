@@ -1,18 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
+  Archive,
   CheckCircle2,
   Clock,
   CreditCard,
   Download,
   ExternalLink,
   Eye,
+  FileText,
   Package,
+  Printer,
   RotateCcw,
   Search,
   ShieldCheck,
-  Trash2,
   Truck,
   X,
   XCircle,
@@ -50,13 +53,29 @@ interface OrderStatusHistoryItem {
   createdAt: string;
 }
 
+interface OrderReturnItemRow {
+  orderItemId: number;
+  productName: string;
+  variantName?: string | null;
+  quantity: number;
+  unitPrice: number;
+  refundSubtotal: number;
+}
+
 interface OrderReturnRow {
   id: number;
   type: "return_refund" | "refund_only";
   reason: string;
   description: string;
   evidenceUrl?: string | null;
+  items?: OrderReturnItemRow[] | null;
   refundAmount: number;
+  returnCourier?: string | null;
+  returnTrackingNumber?: string | null;
+  refundBankName?: string | null;
+  refundAccountNumber?: string | null;
+  refundAccountHolder?: string | null;
+  stockRestored?: boolean;
   status: "requested" | "approved" | "rejected" | "refunded";
   adminNote?: string | null;
   createdAt: string;
@@ -65,6 +84,7 @@ interface OrderReturnRow {
 interface OrderRow {
   id: number;
   status: string;
+  isArchived?: boolean;
   paymentMethod: "cod" | "transfer" | "qris";
   paymentStatus: "unpaid" | "waiting_verification" | "paid" | "rejected";
   paymentProofUrl?: string | null;
@@ -78,6 +98,7 @@ interface OrderRow {
   shippingWeightGrams?: number;
   totalAmount: number;
   shippingAddress: string;
+  buyerNote?: string | null;
   courier?: string | null;
   trackingNumber?: string | null;
   createdAt: string;
@@ -112,6 +133,7 @@ export default function AdminOrdersPage() {
   const [meta, setMeta] = useState<PaginationMeta | null>(null);
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState("");
+  const [includeArchived, setIncludeArchived] = useState(false);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -119,12 +141,14 @@ export default function AdminOrdersPage() {
   const [paymentNoteInput, setPaymentNoteInput] = useState("");
   const [validatingPayment, setValidatingPayment] = useState(false);
   const [returnNoteInput, setReturnNoteInput] = useState("");
+  const [refundAmountInput, setRefundAmountInput] = useState("");
+  const [restoreReturnStock, setRestoreReturnStock] = useState(true);
   const [updatingReturn, setUpdatingReturn] = useState(false);
   const [pendingShip, setPendingShip] = useState<OrderRow | null>(null);
   const [shipCourier, setShipCourier] = useState("JNE");
   const [shipTrackingNumber, setShipTrackingNumber] = useState("");
   const [pendingCancel, setPendingCancel] = useState<OrderRow | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<OrderRow | null>(null);
+  const [pendingArchive, setPendingArchive] = useState<OrderRow | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [sweepingExpired, setSweepingExpired] = useState(false);
 
@@ -135,6 +159,7 @@ export default function AdminOrdersPage() {
       limit: "15",
     });
     if (statusFilter) params.set("status", statusFilter);
+    if (includeArchived) params.set("includeArchived", "true");
 
     fetch(`/api/orders?${params.toString()}`, { cache: "no-store" })
       .then(async (r) => {
@@ -155,7 +180,7 @@ export default function AdminOrdersPage() {
         )
       )
       .finally(() => setLoading(false));
-  }, [page, statusFilter, toast]);
+  }, [page, statusFilter, includeArchived, toast]);
 
   useEffect(() => {
     loadOrders();
@@ -221,23 +246,26 @@ export default function AdminOrdersPage() {
     executeStatusUpdate(order.id, nextStatus);
   };
 
-  const executeDeleteOrder = async () => {
-    if (!pendingDelete) return;
+  const executeArchiveOrder = async () => {
+    if (!pendingArchive) return;
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/orders/${pendingDelete.id}`, {
+      const res = await fetch(`/api/orders/${pendingArchive.id}`, {
         method: "DELETE",
       });
       const json = await res.json();
       if (!res.ok) {
-        toast(json.message ?? "Gagal menghapus pesanan", "error");
+        toast(json.message ?? "Gagal mengarsipkan pesanan", "error");
         return;
       }
-      toast(`Pesanan #${pendingDelete.id} berhasil dihapus`, "success");
+      toast(
+        json.message ?? `Status arsip pesanan #${pendingArchive.id} diperbarui`,
+        "success"
+      );
       loadOrders();
     } finally {
       setSubmitting(false);
-      setPendingDelete(null);
+      setPendingArchive(null);
     }
   };
 
@@ -356,15 +384,15 @@ export default function AdminOrdersPage() {
         toast(json.message ?? "Gagal memeriksa pesanan kedaluwarsa", "error");
         return;
       }
-      const count = Number(json.data?.expiredCount ?? 0);
+      const expiredCount = Number(json.data?.expiredCount ?? 0);
+      const completedCount = Number(json.data?.completedCount ?? 0);
+      const totalChanged = expiredCount + completedCount;
       toast(
         json.message ??
-          (count > 0
-            ? `${count} pesanan kedaluwarsa dibatalkan otomatis`
-            : "Tidak ada pesanan yang melewati batas waktu pembayaran"),
-        count > 0 ? "success" : "info"
+          "Sinkronisasi kedaluwarsa & selesai otomatis berhasil dijalankan",
+        totalChanged > 0 ? "success" : "info"
       );
-      if (count > 0) {
+      if (totalChanged > 0) {
         loadOrders();
       }
     } catch {
@@ -377,22 +405,52 @@ export default function AdminOrdersPage() {
   const exportCsv = () => {
     const headers = [
       "Order ID",
+      "Tanggal",
       "Customer",
       "Username",
       "Email",
-      "Status",
-      "Total",
-      "Tanggal",
+      "Metode Bayar",
+      "Status Bayar",
+      "Status Pesanan",
+      "Subtotal",
+      "Kode Voucher",
+      "Diskon",
+      "Ongkir",
+      "Total Tagihan",
+      "Nominal Refund",
+      "Pendapatan Bersih",
+      "Kurir",
+      "Nomor Resi",
+      "Catatan Pembeli",
     ];
-    const rows = filteredOrders.map((o) => [
-      `#${o.id}`,
-      o.user?.fullname ?? "-",
-      o.user?.username ?? "-",
-      o.user?.email ?? "-",
-      o.status,
-      String(o.totalAmount),
-      o.createdAt,
-    ]);
+    const rows = filteredOrders.map((o) => {
+      const refunded =
+        o.returnRequest?.status === "refunded"
+          ? o.returnRequest.refundAmount
+          : 0;
+      const net =
+        o.status === "cancelled" ? 0 : Math.max(0, o.totalAmount - refunded);
+      return [
+        `#${o.id}`,
+        o.createdAt,
+        o.user?.fullname ?? "-",
+        o.user?.username ?? "-",
+        o.user?.email ?? "-",
+        o.paymentMethod,
+        o.paymentStatus,
+        o.status,
+        String(o.subtotal ?? 0),
+        o.voucherCode ?? "",
+        String(o.discountAmount ?? 0),
+        String(o.shippingFee ?? 0),
+        String(o.totalAmount),
+        String(refunded),
+        String(net),
+        o.courier ?? "",
+        o.trackingNumber ?? "",
+        o.buyerNote ?? "",
+      ];
+    });
     const csv = [headers, ...rows]
       .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
       .join("\n");
@@ -400,10 +458,10 @@ export default function AdminOrdersPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `orders-${statusFilter || "all"}-page-${page}.csv`;
+    a.download = `laporan-pesanan-${statusFilter || "all"}-page-${page}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    toast("Data pesanan diekspor ke CSV", "info");
+    toast("Laporan keuangan pesanan diekspor ke CSV", "info");
   };
 
   return (
@@ -423,7 +481,7 @@ export default function AdminOrdersPage() {
             className="btn btn-outline btn-sm gap-2 border-base-300"
           >
             <Clock className="h-4 w-4" />
-            {sweepingExpired ? "Memeriksa..." : "Cek Kedaluwarsa"}
+            {sweepingExpired ? "Menyinkronkan..." : "Sinkronisasi Otomatis"}
           </button>
           <button
             type="button"
@@ -457,16 +515,30 @@ export default function AdminOrdersPage() {
           ))}
         </div>
 
-        <label className="input input-bordered input-sm flex w-full items-center gap-2 bg-base-100 lg:w-72">
-          <Search className="h-4 w-4 text-base-content/50" />
-          <input
-            type="text"
-            placeholder="Cari #ID, nama, atau username..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="grow"
-          />
-        </label>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold">
+            <input
+              type="checkbox"
+              checked={includeArchived}
+              onChange={(e) => {
+                setIncludeArchived(e.target.checked);
+                setPage(1);
+              }}
+              className="checkbox checkbox-xs checkbox-primary"
+            />
+            Tampilkan Arsip
+          </label>
+          <label className="input input-bordered input-sm flex w-full items-center gap-2 bg-base-100 sm:w-64">
+            <Search className="h-4 w-4 text-base-content/50" />
+            <input
+              type="text"
+              placeholder="Cari #ID, nama, atau username..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="grow"
+            />
+          </label>
+        </div>
       </div>
 
       <div className="card card-border bg-base-100 shadow-sm">
@@ -593,6 +665,14 @@ export default function AdminOrdersPage() {
                           onClick={() => {
                             setPaymentNoteInput("");
                             setReturnNoteInput("");
+                            setRefundAmountInput(
+                              order.returnRequest
+                                ? String(order.returnRequest.refundAmount)
+                                : ""
+                            );
+                            setRestoreReturnStock(
+                              order.returnRequest?.type === "return_refund"
+                            );
                             setDetailOrder(order);
                           }}
                           className="btn btn-outline btn-xs gap-1 border-base-300"
@@ -600,14 +680,30 @@ export default function AdminOrdersPage() {
                           <Eye className="h-3.5 w-3.5" />
                           Detail
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setPendingDelete(order)}
-                          className="btn btn-outline btn-error btn-square btn-xs"
-                          aria-label={`Hapus pesanan #${order.id}`}
+                        <Link
+                          href={`/admin/orders/${order.id}/label`}
+                          target="_blank"
+                          title="Cetak Label Pengiriman"
+                          className="btn btn-outline btn-square btn-xs border-base-300"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                          <Printer className="h-3.5 w-3.5" />
+                        </Link>
+                        {(order.status === "completed" ||
+                          order.status === "cancelled") && (
+                          <button
+                            type="button"
+                            onClick={() => setPendingArchive(order)}
+                            className="btn btn-outline btn-square btn-xs border-base-300"
+                            title={
+                              order.isArchived
+                                ? "Pulihkan dari arsip"
+                                : "Arsipkan pesanan"
+                            }
+                            aria-label={`Arsipkan pesanan #${order.id}`}
+                          >
+                            <Archive className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -641,17 +737,40 @@ export default function AdminOrdersPage() {
         <div className="modal modal-open">
           <div className="modal-box max-w-lg">
             <div className="flex items-center justify-between border-b border-base-200 pb-3">
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-lg font-bold">Pesanan #{detailOrder.id}</h3>
                 <StatusBadge status={detailOrder.status} />
+                {detailOrder.isArchived && (
+                  <span className="badge badge-ghost badge-xs font-semibold">
+                    Diarsipkan
+                  </span>
+                )}
               </div>
-              <button
-                type="button"
-                onClick={() => setDetailOrder(null)}
-                className="btn btn-ghost btn-square btn-sm"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <Link
+                  href={`/orders/${detailOrder.id}/invoice`}
+                  target="_blank"
+                  className="btn btn-outline btn-xs gap-1 border-base-300"
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  Invoice
+                </Link>
+                <Link
+                  href={`/admin/orders/${detailOrder.id}/label`}
+                  target="_blank"
+                  className="btn btn-outline btn-xs gap-1 border-base-300"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Label
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setDetailOrder(null)}
+                  className="btn btn-ghost btn-square btn-sm"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
             <div className="mt-4 space-y-3 text-sm">
@@ -669,6 +788,14 @@ export default function AdminOrdersPage() {
                   <span className="text-base-content/60">Alamat Pengiriman:</span>{" "}
                   {detailOrder.shippingAddress}
                 </p>
+                {detailOrder.buyerNote && (
+                  <p>
+                    <span className="text-base-content/60">Catatan Pembeli:</span>{" "}
+                    <span className="font-semibold text-warning">
+                      {detailOrder.buyerNote}
+                    </span>
+                  </p>
+                )}
                 {detailOrder.shippingServiceLabel && (
                   <p>
                     <span className="text-base-content/60">Layanan Kirim:</span>{" "}
@@ -870,7 +997,52 @@ export default function AdminOrdersPage() {
                     <strong className="tabular-nums">
                       {formatCurrency(detailOrder.returnRequest.refundAmount)}
                     </strong>
+                    {detailOrder.returnRequest.stockRestored && (
+                      <span className="badge badge-success badge-soft badge-xs ml-2">
+                        Stok Dikembalikan
+                      </span>
+                    )}
                   </p>
+                  {detailOrder.returnRequest.items &&
+                    detailOrder.returnRequest.items.length > 0 && (
+                      <div className="rounded-lg bg-base-100/80 p-2 space-y-0.5">
+                        <p className="font-bold text-base-content/70">
+                          Item Retur:
+                        </p>
+                        {detailOrder.returnRequest.items.map((ri) => (
+                          <p key={ri.orderItemId}>
+                            • {ri.productName}
+                            {ri.variantName ? ` (${ri.variantName})` : ""} ×{" "}
+                            {ri.quantity} ({formatCurrency(ri.refundSubtotal)})
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                  {detailOrder.returnRequest.refundBankName && (
+                    <p>
+                      <span className="text-base-content/60">
+                        Rekening Tujuan Refund:
+                      </span>{" "}
+                      <strong>
+                        {detailOrder.returnRequest.refundBankName} —{" "}
+                        {detailOrder.returnRequest.refundAccountNumber}
+                        {detailOrder.returnRequest.refundAccountHolder
+                          ? ` a.n. ${detailOrder.returnRequest.refundAccountHolder}`
+                          : ""}
+                      </strong>
+                    </p>
+                  )}
+                  {detailOrder.returnRequest.returnTrackingNumber && (
+                    <p>
+                      <span className="text-base-content/60">
+                        Resi Pengembalian Pembeli:
+                      </span>{" "}
+                      <strong className="font-mono">
+                        {detailOrder.returnRequest.returnCourier} •{" "}
+                        {detailOrder.returnRequest.returnTrackingNumber}
+                      </strong>
+                    </p>
+                  )}
                   {detailOrder.returnRequest.evidenceUrl && (
                     <a
                       href={detailOrder.returnRequest.evidenceUrl}
@@ -999,54 +1171,94 @@ export default function AdminOrdersPage() {
                           </>
                         )}
                         {detailOrder.returnRequest.status === "approved" && (
-                          <button
-                            type="button"
-                            disabled={updatingReturn}
-                            onClick={async () => {
-                              setUpdatingReturn(true);
-                              try {
-                                const res = await fetch(
-                                  `/api/orders/${detailOrder.id}/return`,
-                                  {
-                                    method: "PATCH",
-                                    headers: {
-                                      "Content-Type": "application/json",
-                                    },
-                                    body: JSON.stringify({
-                                      status: "refunded",
-                                      adminNote:
-                                        returnNoteInput.trim() || null,
-                                    }),
+                          <div className="w-full space-y-2">
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                              <label className="flex flex-col gap-1">
+                                <span className="text-[11px] font-semibold text-base-content/70">
+                                  Nominal Final Refund (Rp)
+                                </span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={detailOrder.totalAmount}
+                                  value={refundAmountInput}
+                                  onChange={(e) =>
+                                    setRefundAmountInput(e.target.value)
                                   }
-                                );
-                                const json = await res.json();
-                                if (!res.ok) {
-                                  toast(
-                                    json.message ??
-                                      "Gagal menandai refund selesai",
-                                    "error"
+                                  className="input input-bordered input-xs w-full bg-base-100 tabular-nums"
+                                />
+                              </label>
+                              <label className="flex cursor-pointer items-center gap-2 self-end pb-1">
+                                <input
+                                  type="checkbox"
+                                  checked={restoreReturnStock}
+                                  onChange={(e) =>
+                                    setRestoreReturnStock(e.target.checked)
+                                  }
+                                  className="checkbox checkbox-xs checkbox-success"
+                                />
+                                <span className="text-[11px] font-semibold">
+                                  Kembalikan stok ke inventori
+                                </span>
+                              </label>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={updatingReturn}
+                              onClick={async () => {
+                                setUpdatingReturn(true);
+                                try {
+                                  const parsedRefund = refundAmountInput.trim()
+                                    ? Number(refundAmountInput)
+                                    : undefined;
+                                  const res = await fetch(
+                                    `/api/orders/${detailOrder.id}/return`,
+                                    {
+                                      method: "PATCH",
+                                      headers: {
+                                        "Content-Type": "application/json",
+                                      },
+                                      body: JSON.stringify({
+                                        status: "refunded",
+                                        adminNote:
+                                          returnNoteInput.trim() || null,
+                                        ...(parsedRefund !== undefined &&
+                                        !Number.isNaN(parsedRefund)
+                                          ? { refundAmount: parsedRefund }
+                                          : {}),
+                                        restoreStock: restoreReturnStock,
+                                      }),
+                                    }
                                   );
-                                  return;
+                                  const json = await res.json();
+                                  if (!res.ok) {
+                                    toast(
+                                      json.message ??
+                                        "Gagal menandai refund selesai",
+                                      "error"
+                                    );
+                                    return;
+                                  }
+                                  toast(
+                                    `Refund pesanan #${detailOrder.id} ditandai selesai`,
+                                    "success"
+                                  );
+                                  setReturnNoteInput("");
+                                  setDetailOrder((prev) =>
+                                    prev
+                                      ? { ...prev, returnRequest: json.data }
+                                      : null
+                                  );
+                                  loadOrders();
+                                } finally {
+                                  setUpdatingReturn(false);
                                 }
-                                toast(
-                                  `Refund pesanan #${detailOrder.id} ditandai selesai`,
-                                  "success"
-                                );
-                                setReturnNoteInput("");
-                                setDetailOrder((prev) =>
-                                  prev
-                                    ? { ...prev, returnRequest: json.data }
-                                    : null
-                                );
-                                loadOrders();
-                              } finally {
-                                setUpdatingReturn(false);
-                              }
-                            }}
-                            className="btn btn-success btn-xs flex-1 gap-1"
-                          >
-                            Tandai Refund Selesai
-                          </button>
+                              }}
+                              className="btn btn-success btn-xs w-full gap-1"
+                            >
+                              Tandai Refund Selesai
+                            </button>
+                          </div>
                         )}
                       </div>
                     </div>
@@ -1264,14 +1476,20 @@ export default function AdminOrdersPage() {
       />
 
       <ConfirmModal
-        open={Boolean(pendingDelete)}
-        title={`Hapus Pesanan #${pendingDelete?.id}?`}
-        description="Data pesanan yang dihapus tidak dapat dikembalikan."
-        confirmLabel="Hapus Pesanan"
-        confirmTone="error"
+        open={Boolean(pendingArchive)}
+        title={
+          pendingArchive?.isArchived
+            ? `Pulihkan Pesanan #${pendingArchive?.id} dari Arsip?`
+            : `Arsipkan Pesanan #${pendingArchive?.id}?`
+        }
+        description="Pesanan yang diarsipkan disembunyikan dari daftar aktif namun seluruh riwayat transaksi, stok, dan laporan keuangan tetap tersimpan dengan aman."
+        confirmLabel={
+          pendingArchive?.isArchived ? "Pulihkan Pesanan" : "Arsipkan Pesanan"
+        }
+        confirmTone="primary"
         loading={submitting}
-        onConfirm={executeDeleteOrder}
-        onCancel={() => setPendingDelete(null)}
+        onConfirm={executeArchiveOrder}
+        onCancel={() => setPendingArchive(null)}
       />
     </div>
   );

@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import {
   getAvailableStockForCart,
   getCatalogSnapshotsForCart,
@@ -49,7 +49,7 @@ export async function listCartItems(userId: string): Promise<CartItemView[]> {
   const items: CartItemView[] = [];
   for (const row of rows) {
     const product = productsById.get(row.productId);
-    if (!product) continue;
+    if (!product || !product.isActive) continue;
 
     const variant =
       row.variantId != null ? variantsById.get(row.variantId) : undefined;
@@ -66,7 +66,7 @@ export async function listCartItems(userId: string): Promise<CartItemView[]> {
       variantAttributes: variant?.attributes ?? null,
       price: row.variantId != null ? (variant?.price ?? product.price) : product.price,
       stock: row.variantId != null ? (variant?.stock ?? 0) : product.stock,
-      weightGrams: product.weightGrams ?? 500,
+      weightGrams: variant?.weightGrams ?? product.weightGrams ?? 500,
       imageUrl: variant?.imageUrl || product.imageUrl,
     });
   }
@@ -247,20 +247,36 @@ export async function removeCartItem(
 
 // --- Cross-module domain contracts ---
 
-export async function getCartCheckoutItems(tx: DbTransaction, userId: string) {
+export async function getCartCheckoutItems(
+  tx: DbTransaction,
+  userId: string,
+  cartItemIds?: number[]
+) {
+  const condition =
+    cartItemIds && cartItemIds.length > 0
+      ? and(eq(cartItems.userId, userId), inArray(cartItems.id, cartItemIds))
+      : eq(cartItems.userId, userId);
+
   return tx
     .select({
+      id: cartItems.id,
       productId: cartItems.productId,
       variantId: cartItems.variantId,
       quantity: cartItems.quantity,
     })
     .from(cartItems)
-    .where(eq(cartItems.userId, userId));
+    .where(condition);
 }
 
 export async function clearUserCart(
   tx: DbTransaction,
-  userId: string
+  userId: string,
+  cartItemIds?: number[]
 ): Promise<void> {
-  await tx.delete(cartItems).where(eq(cartItems.userId, userId));
+  const condition =
+    cartItemIds && cartItemIds.length > 0
+      ? and(eq(cartItems.userId, userId), inArray(cartItems.id, cartItemIds))
+      : eq(cartItems.userId, userId);
+
+  await tx.delete(cartItems).where(condition);
 }

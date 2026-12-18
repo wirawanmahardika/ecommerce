@@ -27,6 +27,7 @@ import {
 } from "@/src/modules/vouchers";
 import { createNotification } from "@/src/modules/notifications";
 import {
+  getStoreOrderPolicies,
   getStorePaymentExpiryHours,
   getStoreShippingConfig,
 } from "@/src/modules/settings";
@@ -46,6 +47,7 @@ import {
   orderReturns,
   orders,
   orderStatusHistory,
+  type OrderReturnItemSnapshot,
 } from "./schema";
 
 export type OrderStatus = (typeof orders.$inferSelect)["status"];
@@ -132,6 +134,7 @@ export async function expireOverdueOrders(options?: {
         )
         .returning({
           id: orders.id,
+          userId: orders.userId,
           voucherId: orders.voucherId,
         });
 
@@ -143,6 +146,7 @@ export async function expireOverdueOrders(options?: {
         .select({
           productId: orderItems.productId,
           variantId: orderItems.variantId,
+          variantSku: orderItems.variantSku,
           quantity: orderItems.quantity,
         })
         .from(orderItems)
@@ -151,7 +155,11 @@ export async function expireOverdueOrders(options?: {
       await restoreOrderItemsStock(tx, items);
 
       if (transitioned.voucherId != null) {
-        await releaseVoucherQuota(tx, transitioned.voucherId);
+        await releaseVoucherQuota(
+          tx,
+          transitioned.voucherId,
+          transitioned.userId
+        );
       }
 
       await tx.insert(orderStatusHistory).values({
@@ -161,23 +169,15 @@ export async function expireOverdueOrders(options?: {
         actorName: "Sistem",
       });
 
-      const [orderOwner] = await tx
-        .select({ userId: orders.userId })
-        .from(orders)
-        .where(eq(orders.id, transitioned.id))
-        .limit(1);
-
-      if (orderOwner) {
-        await createNotification(tx, {
-          audience: "customer",
-          userId: orderOwner.userId,
-          orderId: transitioned.id,
-          title: `Pesanan #${transitioned.id} Dibatalkan Otomatis`,
-          message:
-            "Batas waktu pembayaran telah berakhir sehingga pesanan dibatalkan otomatis.",
-          link: "/profile?tab=orders",
-        });
-      }
+      await createNotification(tx, {
+        audience: "customer",
+        userId: transitioned.userId,
+        orderId: transitioned.id,
+        title: `Pesanan #${transitioned.id} Dibatalkan Otomatis`,
+        message:
+          "Batas waktu pembayaran telah berakhir sehingga pesanan dibatalkan otomatis.",
+        link: "/profile?tab=orders",
+      });
 
       await createNotification(tx, {
         audience: "admin",
@@ -200,21 +200,206 @@ export async function expireOverdueOrders(options?: {
   };
 }
 
+export async function autoCompleteDeliveredOrders(options?: {
+  userId?: string;
+  orderId?: number;
+}): Promise<{ completedCount: number; completedOrderIds: number[] }> {
+  const { autoCompleteDays } = await getStoreOrderPolicies();
+  const now = new Date();
+  const cutoff = new Date(
+    now.getTime() - autoCompleteDays * 24 * 60 * 60 * 1000
+  );
+
+  const conditions = [
+    eq(orders.status, "delivered"),
+    isNotNull(orders.deliveredAt),
+    lte(orders.deliveredAt, cutoff),
+  ];
+
+  if (options?.userId) {
+    conditions.push(eq(orders.userId, options.userId));
+  }
+  if (options?.orderId != null) {
+    conditions.push(eq(orders.id, options.orderId));
+  }
+
+  const candidates = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(and(...conditions))
+    .orderBy(asc(orders.id))
+    .limit(200);
+
+  if (candidates.length === 0) {
+    return { completedCount: 0, completedOrderIds: [] };
+  }
+
+  const candidateIds = candidates.map((c) => c.id);
+  const activeReturns = await db
+    .select({ orderId: orderReturns.orderId })
+    .from(orderReturns)
+    .where(
+      and(
+        inArray(orderReturns.orderId, candidateIds),
+        inArray(orderReturns.status, ["requested", "approved"])
+      )
+    );
+
+  const blockedOrderIds = new Set(activeReturns.map((r) => r.orderId));
+  const eligibleCandidates = candidates.filter(
+    (c) => !blockedOrderIds.has(c.id)
+  );
+
+  if (eligibleCandidates.length === 0) {
+    return { completedCount: 0, completedOrderIds: [] };
+  }
+
+  const completedOrderIds = await db.transaction(async (tx) => {
+    const doneIds: number[] = [];
+
+    for (const candidate of eligibleCandidates) {
+      const [existing] = await tx
+        .select({
+          id: orders.id,
+          userId: orders.userId,
+          paymentMethod: orders.paymentMethod,
+        })
+        .from(orders)
+        .where(and(eq(orders.id, candidate.id), eq(orders.status, "delivered")))
+        .limit(1);
+
+      if (!existing) continue;
+
+      const updateSet: {
+        status: OrderStatus;
+        updatedAt: Date;
+        paymentStatus?: PaymentStatus;
+        paymentVerifiedAt?: Date;
+      } = {
+        status: "completed",
+        updatedAt: now,
+      };
+
+      if (existing.paymentMethod === "cod") {
+        updateSet.paymentStatus = "paid";
+        updateSet.paymentVerifiedAt = now;
+      }
+
+      const [transitioned] = await tx
+        .update(orders)
+        .set(updateSet)
+        .where(and(eq(orders.id, candidate.id), eq(orders.status, "delivered")))
+        .returning({ id: orders.id, userId: orders.userId });
+
+      if (!transitioned) continue;
+
+      await tx.insert(orderStatusHistory).values({
+        orderId: transitioned.id,
+        status: "completed",
+        note: `Pesanan diselesaikan otomatis setelah ${autoCompleteDays} hari tiba tanpa komplain`,
+        actorName: "Sistem",
+      });
+
+      await createNotification(tx, {
+        audience: "customer",
+        userId: transitioned.userId,
+        orderId: transitioned.id,
+        title: `Pesanan #${transitioned.id} Selesai Otomatis`,
+        message: `Pesanan telah ditandai selesai otomatis setelah ${autoCompleteDays} hari diterima. Kamu kini dapat memberikan ulasan produk.`,
+        link: "/profile?tab=orders",
+      });
+
+      await createNotification(tx, {
+        audience: "admin",
+        orderId: transitioned.id,
+        title: `Pesanan #${transitioned.id} Selesai Otomatis`,
+        message: `Pesanan melewati masa konfirmasi ${autoCompleteDays} hari dan otomatis berstatus selesai.`,
+        link: "/admin/orders",
+      });
+
+      doneIds.push(transitioned.id);
+    }
+
+    return doneIds;
+  });
+
+  return {
+    completedCount: completedOrderIds.length,
+    completedOrderIds,
+  };
+}
+
+export async function getOrderDetailForActor(
+  orderId: number,
+  actor: SessionUser
+) {
+  await Promise.all([
+    expireOverdueOrders({ orderId }),
+    autoCompleteDeliveredOrders({ orderId }),
+  ]);
+
+  const order = await db.query.orders.findFirst({
+    where: { id: orderId },
+    with: {
+      user: {
+        columns: { id: true, username: true, fullname: true, email: true },
+      },
+      items: {
+        with: {
+          product: {
+            columns: { id: true, name: true, imageUrl: true },
+          },
+        },
+      },
+      statusHistory: {
+        orderBy: { createdAt: "asc" },
+      },
+      reviews: {
+        columns: {
+          id: true,
+          productId: true,
+          rating: true,
+          comment: true,
+        },
+      },
+      returnRequest: true,
+    },
+  });
+
+  if (!order) {
+    throw new AppError("Pesanan tidak ditemukan", 404);
+  }
+
+  if (actor.role !== "admin" && order.userId !== actor.id) {
+    throw new AppError("Tidak memiliki izin mengakses pesanan ini", 403);
+  }
+
+  return order;
+}
+
 export async function listOrders(
   params: {
     userId: string;
     isAdminScope: boolean;
     status?: OrderStatus;
     paymentStatus?: PaymentStatus;
+    includeArchived?: boolean;
   },
   pagination: PaginationParams
 ) {
-  await expireOverdueOrders(
-    params.isAdminScope ? undefined : { userId: params.userId }
-  );
+  const sweepScope = params.isAdminScope
+    ? undefined
+    : { userId: params.userId };
+  await Promise.all([
+    expireOverdueOrders(sweepScope),
+    autoCompleteDeliveredOrders(sweepScope),
+  ]);
+
   const countConditions = [];
   if (!params.isAdminScope) {
     countConditions.push(eq(orders.userId, params.userId));
+  } else if (!params.includeArchived) {
+    countConditions.push(eq(orders.isArchived, false));
   }
   if (params.status) {
     countConditions.push(eq(orders.status, params.status));
@@ -224,7 +409,11 @@ export async function listOrders(
   }
 
   const queryWhere: Record<string, unknown> = {};
-  if (!params.isAdminScope) queryWhere.userId = params.userId;
+  if (!params.isAdminScope) {
+    queryWhere.userId = params.userId;
+  } else if (!params.includeArchived) {
+    queryWhere.isArchived = false;
+  }
   if (params.status) queryWhere.status = params.status;
   if (params.paymentStatus) queryWhere.paymentStatus = params.paymentStatus;
 
@@ -280,8 +469,10 @@ export async function createOrder(
     shippingService?: ShippingServiceId;
     addressId?: number | null;
     voucherCode?: string | null;
+    buyerNote?: string | null;
     paymentMethod: PaymentMethod;
     paymentProofUrl?: string | null;
+    cartItemIds?: number[];
     items?: Array<{
       productId: number;
       variantId?: number | null;
@@ -309,13 +500,23 @@ export async function createOrder(
 
     let rawItems = input.items;
     const fromCart = !rawItems || rawItems.length === 0;
+    const selectedCartIds =
+      input.cartItemIds && input.cartItemIds.length > 0
+        ? Array.from(new Set(input.cartItemIds))
+        : undefined;
 
     if (fromCart) {
-      rawItems = await getCartCheckoutItems(tx, userId);
+      const cartRows = await getCartCheckoutItems(tx, userId, selectedCartIds);
+      rawItems = cartRows;
     }
 
     if (!rawItems || rawItems.length === 0) {
-      throw new AppError("Keranjang masih kosong", 400);
+      throw new AppError(
+        selectedCartIds
+          ? "Pilih minimal 1 item di keranjang untuk checkout"
+          : "Keranjang masih kosong",
+        400
+      );
     }
 
     // Deduplicate by (productId, variantId) before atomic stock reservation
@@ -349,7 +550,8 @@ export async function createOrder(
       const claimed = await claimVoucherForOrder(
         tx,
         input.voucherCode,
-        subtotal
+        subtotal,
+        userId
       );
       appliedVoucherId = claimed.voucherId;
       appliedVoucherCode = claimed.voucherCode;
@@ -408,6 +610,7 @@ export async function createOrder(
         shippingWeightGrams: shippingQuote.totalWeightGrams,
         totalAmount,
         shippingAddress: resolvedShippingAddress,
+        buyerNote: input.buyerNote?.trim() || null,
       })
       .returning();
 
@@ -459,7 +662,7 @@ export async function createOrder(
     });
 
     if (fromCart) {
-      await clearUserCart(tx, userId);
+      await clearUserCart(tx, userId, selectedCartIds);
     }
 
     return newOrder;
@@ -680,7 +883,10 @@ export async function updateOrderStatus(params: {
 }) {
   const { orderId, nextStatus, actor, courier, trackingNumber } = params;
 
-  await expireOverdueOrders({ orderId });
+  await Promise.all([
+    expireOverdueOrders({ orderId }),
+    autoCompleteDeliveredOrders({ orderId }),
+  ]);
 
   return db.transaction(async (tx) => {
     const [existing] = await tx
@@ -693,17 +899,38 @@ export async function updateOrderStatus(params: {
       throw new AppError("Pesanan tidak ditemukan", 404);
     }
 
-    // Non-admin users can only mark their own delivered order as completed
+    // Non-admin users can confirm delivered -> completed OR self-cancel pending unpaid orders
     if (actor.role !== "admin") {
-      if (
-        existing.userId !== actor.id ||
-        nextStatus !== "completed" ||
-        existing.status !== "delivered"
-      ) {
+      if (existing.userId !== actor.id) {
         throw new AppError(
           "Tidak memiliki izin mengubah status pesanan ini",
           403
         );
+      }
+
+      const isConfirmDelivered =
+        existing.status === "delivered" && nextStatus === "completed";
+      const isSelfCancel =
+        existing.status === "pending" && nextStatus === "cancelled";
+
+      if (!isConfirmDelivered && !isSelfCancel) {
+        throw new AppError(
+          "Tidak memiliki izin mengubah status pesanan ini",
+          403
+        );
+      }
+
+      if (isSelfCancel) {
+        if (
+          existing.paymentMethod !== "cod" &&
+          (existing.paymentStatus === "waiting_verification" ||
+            existing.paymentStatus === "paid")
+        ) {
+          throw new AppError(
+            "Pesanan yang bukti bayarnya sedang diverifikasi atau sudah lunas tidak dapat dibatalkan mandiri. Silakan hubungi admin.",
+            400
+          );
+        }
       }
     }
 
@@ -727,16 +954,18 @@ export async function updateOrderStatus(params: {
       );
     }
 
+    const now = new Date();
     const updatePayload: {
       status: OrderStatus;
       updatedAt: Date;
       courier?: string | null;
       trackingNumber?: string | null;
+      deliveredAt?: Date;
       paymentStatus?: PaymentStatus;
       paymentVerifiedAt?: Date;
     } = {
       status: nextStatus,
-      updatedAt: new Date(),
+      updatedAt: now,
     };
 
     if (nextStatus === "shipped") {
@@ -748,9 +977,13 @@ export async function updateOrderStatus(params: {
       }
     }
 
+    if (nextStatus === "delivered") {
+      updatePayload.deliveredAt = now;
+    }
+
     if (nextStatus === "completed" && existing.paymentMethod === "cod") {
       updatePayload.paymentStatus = "paid";
-      updatePayload.paymentVerifiedAt = new Date();
+      updatePayload.paymentVerifiedAt = now;
     }
 
     const [transitioned] = await tx
@@ -771,6 +1004,7 @@ export async function updateOrderStatus(params: {
         .select({
           productId: orderItems.productId,
           variantId: orderItems.variantId,
+          variantSku: orderItems.variantSku,
           quantity: orderItems.quantity,
         })
         .from(orderItems)
@@ -779,7 +1013,11 @@ export async function updateOrderStatus(params: {
       await restoreOrderItemsStock(tx, items);
 
       if (transitioned.voucherId != null) {
-        await releaseVoucherQuota(tx, transitioned.voucherId);
+        await releaseVoucherQuota(
+          tx,
+          transitioned.voucherId,
+          transitioned.userId
+        );
       }
     }
 
@@ -795,7 +1033,10 @@ export async function updateOrderStatus(params: {
         actor.role === "admin"
           ? "Pesanan ditandai selesai oleh admin"
           : "Pesanan dikonfirmasi diterima oleh pembeli",
-      cancelled: "Pesanan dibatalkan; stok produk dikembalikan otomatis",
+      cancelled:
+        actor.role === "admin"
+          ? "Pesanan dibatalkan oleh admin; stok produk dan kuota voucher dikembalikan otomatis"
+          : "Pesanan dibatalkan oleh pembeli; stok produk dan kuota voucher dikembalikan otomatis",
     };
 
     await tx.insert(orderStatusHistory).values({
@@ -830,22 +1071,56 @@ export async function updateOrderStatus(params: {
         message: `Pembeli telah mengonfirmasi penerimaan pesanan #${transitioned.id}.`,
         link: "/admin/orders",
       });
+    } else if (nextStatus === "cancelled") {
+      await createNotification(tx, {
+        audience: "admin",
+        orderId: transitioned.id,
+        title: `Pesanan #${transitioned.id} Dibatalkan Pembeli`,
+        message: `Pembeli membatalkan pesanan #${transitioned.id}. Stok produk dan kuota voucher dikembalikan otomatis.`,
+        link: "/admin/orders",
+      });
     }
 
     return transitioned;
   });
 }
 
-export async function deleteOrder(orderId: number) {
-  const [deleted] = await db
-    .delete(orders)
+/**
+ * Mengarsipkan pesanan final (completed/cancelled) tanpa menghapus riwayat transaksi
+ * agar pembukuan, analitik, dan integritas stok selalu terjaga.
+ */
+export async function archiveOrder(orderId: number) {
+  const [existing] = await db
+    .select({ id: orders.id, status: orders.status, isArchived: orders.isArchived })
+    .from(orders)
+    .where(eq(orders.id, orderId))
+    .limit(1);
+
+  if (!existing) {
+    throw new AppError("Pesanan tidak ditemukan", 404);
+  }
+
+  if (existing.status !== "completed" && existing.status !== "cancelled") {
+    throw new AppError(
+      "Pesanan yang masih aktif tidak dapat diarsipkan. Batalkan atau selesaikan pesanan terlebih dahulu.",
+      400
+    );
+  }
+
+  const [archived] = await db
+    .update(orders)
+    .set({
+      isArchived: !existing.isArchived,
+      updatedAt: new Date(),
+    })
     .where(eq(orders.id, orderId))
     .returning();
 
-  if (!deleted) {
-    throw new AppError("Pesanan tidak ditemukan", 404);
-  }
-  return deleted;
+  return archived;
+}
+
+export async function deleteOrder(orderId: number) {
+  return archiveOrder(orderId);
 }
 
 export async function canUserAccessPaymentProof(
@@ -905,8 +1180,23 @@ export async function requestOrderReturn(params: {
   reason: string;
   description: string;
   evidenceUrl?: string | null;
+  items?: Array<{ orderItemId: number; quantity: number }>;
+  refundBankName?: string | null;
+  refundAccountNumber?: string | null;
+  refundAccountHolder?: string | null;
 }) {
-  const { orderId, userId, type, reason, description, evidenceUrl } = params;
+  const {
+    orderId,
+    userId,
+    type,
+    reason,
+    description,
+    evidenceUrl,
+    items: requestedItems,
+    refundBankName,
+    refundAccountNumber,
+    refundAccountHolder,
+  } = params;
 
   return db.transaction(async (tx) => {
     const [order] = await tx
@@ -930,6 +1220,17 @@ export async function requestOrderReturn(params: {
       );
     }
 
+    const { returnWindowDays } = await getStoreOrderPolicies(tx);
+    const referenceDate = order.deliveredAt ?? order.updatedAt ?? order.createdAt;
+    const deadlineMs =
+      referenceDate.getTime() + returnWindowDays * 24 * 60 * 60 * 1000;
+    if (Date.now() > deadlineMs) {
+      throw new AppError(
+        `Batas waktu pengajuan retur (${returnWindowDays} hari setelah pesanan diterima) telah berakhir`,
+        400
+      );
+    }
+
     const [existingReturn] = await tx
       .select({ id: orderReturns.id })
       .from(orderReturns)
@@ -943,6 +1244,82 @@ export async function requestOrderReturn(params: {
       );
     }
 
+    const allOrderItems = await tx
+      .select()
+      .from(orderItems)
+      .where(eq(orderItems.orderId, orderId));
+
+    const itemById = new Map(allOrderItems.map((i) => [i.id, i]));
+    const returnSnapshots: OrderReturnItemSnapshot[] = [];
+
+    if (requestedItems && requestedItems.length > 0) {
+      const mergedQty = new Map<number, number>();
+      for (const req of requestedItems) {
+        mergedQty.set(
+          req.orderItemId,
+          (mergedQty.get(req.orderItemId) ?? 0) + req.quantity
+        );
+      }
+
+      for (const [orderItemId, qty] of mergedQty.entries()) {
+        const oi = itemById.get(orderItemId);
+        if (!oi) {
+          throw new AppError(
+            "Item retur tidak ditemukan pada pesanan ini",
+            400
+          );
+        }
+        if (qty <= 0 || qty > oi.quantity) {
+          throw new AppError(
+            `Jumlah retur untuk ${oi.productName || "produk"} melebihi jumlah pembelian (${oi.quantity})`,
+            400
+          );
+        }
+        returnSnapshots.push({
+          orderItemId: oi.id,
+          productId: oi.productId,
+          variantId: oi.variantId,
+          productName: oi.productName,
+          variantName: oi.variantName,
+          quantity: qty,
+          unitPrice: oi.unitPrice,
+          refundSubtotal: oi.unitPrice * qty,
+        });
+      }
+    } else {
+      for (const oi of allOrderItems) {
+        returnSnapshots.push({
+          orderItemId: oi.id,
+          productId: oi.productId,
+          variantId: oi.variantId,
+          productName: oi.productName,
+          variantName: oi.variantName,
+          quantity: oi.quantity,
+          unitPrice: oi.unitPrice,
+          refundSubtotal: oi.totalPrice,
+        });
+      }
+    }
+
+    const totalOrderQty = allOrderItems.reduce((s, i) => s + i.quantity, 0);
+    const totalReturnQty = returnSnapshots.reduce((s, i) => s + i.quantity, 0);
+    const isFullReturn = totalReturnQty >= totalOrderQty;
+
+    const grossReturnSubtotal = returnSnapshots.reduce(
+      (s, i) => s + i.refundSubtotal,
+      0
+    );
+    const proportionalDiscount =
+      order.subtotal > 0
+        ? Math.round(
+            (grossReturnSubtotal / order.subtotal) * (order.discountAmount ?? 0)
+          )
+        : 0;
+    const rawRefund =
+      Math.max(0, grossReturnSubtotal - proportionalDiscount) +
+      (isFullReturn ? order.shippingFee : 0);
+    const refundAmount = Math.min(order.totalAmount, Math.max(0, rawRefund));
+
     const [created] = await tx
       .insert(orderReturns)
       .values({
@@ -952,15 +1329,24 @@ export async function requestOrderReturn(params: {
         reason: reason.trim(),
         description: description.trim(),
         evidenceUrl: evidenceUrl?.trim() || null,
-        refundAmount: order.totalAmount,
+        items: returnSnapshots,
+        refundAmount,
+        refundBankName: refundBankName?.trim() || null,
+        refundAccountNumber: refundAccountNumber?.trim() || null,
+        refundAccountHolder: refundAccountHolder?.trim() || null,
+        stockRestored: false,
         status: "requested",
       })
       .returning();
 
+    const itemSummary = isFullReturn
+      ? "seluruh item"
+      : `${returnSnapshots.length} jenis produk (${totalReturnQty} unit)`;
+
     await tx.insert(orderStatusHistory).values({
       orderId,
       status: order.status,
-      note: `Pembeli mengajukan ${type === "return_refund" ? "Retur & Refund" : "Refund Dana"}: ${reason.trim()}`,
+      note: `Pembeli mengajukan ${type === "return_refund" ? "Retur & Refund" : "Refund Dana"} (${itemSummary}, estimasi refund Rp ${refundAmount.toLocaleString("id-ID")}): ${reason.trim()}`,
       actorId: userId,
     });
 
@@ -968,11 +1354,85 @@ export async function requestOrderReturn(params: {
       audience: "admin",
       orderId,
       title: `Pengajuan Retur Baru (#${orderId})`,
-      message: `Alasan: ${reason.trim()}. Silakan tinjau pengajuan retur/refund pembeli.`,
+      message: `Alasan: ${reason.trim()} (${itemSummary}). Silakan tinjau pengajuan retur/refund pembeli.`,
       link: "/admin/orders",
     });
 
     return created;
+  });
+}
+
+export async function submitReturnShipment(params: {
+  orderId: number;
+  userId: string;
+  returnCourier: string;
+  returnTrackingNumber: string;
+}) {
+  const { orderId, userId, returnCourier, returnTrackingNumber } = params;
+
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(orderReturns)
+      .where(eq(orderReturns.orderId, orderId))
+      .limit(1);
+
+    if (!existing) {
+      throw new AppError("Pengajuan retur tidak ditemukan", 404);
+    }
+
+    if (existing.userId !== userId) {
+      throw new AppError("Tidak memiliki izin memperbarui retur ini", 403);
+    }
+
+    if (existing.type !== "return_refund") {
+      throw new AppError(
+        "Pengajuan refund dana saja tidak memerlukan nomor resi pengembalian",
+        400
+      );
+    }
+
+    if (existing.status !== "approved") {
+      throw new AppError(
+        "Resi pengembalian barang hanya dapat diisi setelah pengajuan retur disetujui admin",
+        400
+      );
+    }
+
+    const [updated] = await tx
+      .update(orderReturns)
+      .set({
+        returnCourier: returnCourier.trim(),
+        returnTrackingNumber: returnTrackingNumber.trim(),
+        updatedAt: new Date(),
+      })
+      .where(eq(orderReturns.id, existing.id))
+      .returning();
+
+    const [order] = await tx
+      .select({ status: orders.status })
+      .from(orders)
+      .where(eq(orders.id, orderId))
+      .limit(1);
+
+    if (order) {
+      await tx.insert(orderStatusHistory).values({
+        orderId,
+        status: order.status,
+        note: `Pembeli mengirim balik barang retur via ${returnCourier.trim()} (Resi: ${returnTrackingNumber.trim()})`,
+        actorId: userId,
+      });
+    }
+
+    await createNotification(tx, {
+      audience: "admin",
+      orderId,
+      title: `Resi Retur Diisi (#${orderId})`,
+      message: `Pembeli telah mengirim barang retur via ${returnCourier.trim()} dengan resi ${returnTrackingNumber.trim()}.`,
+      link: "/admin/orders",
+    });
+
+    return updated;
   });
 }
 
@@ -990,9 +1450,12 @@ export async function updateOrderReturnStatus(params: {
   orderId: number;
   status: "approved" | "rejected" | "refunded";
   adminNote?: string | null;
+  refundAmount?: number;
+  restoreStock?: boolean;
   actor: SessionUser;
 }) {
-  const { orderId, status, adminNote, actor } = params;
+  const { orderId, status, adminNote, refundAmount, restoreStock, actor } =
+    params;
 
   return db.transaction(async (tx) => {
     const [existing] = await tx
@@ -1014,10 +1477,52 @@ export async function updateOrderReturnStatus(params: {
     }
 
     const [order] = await tx
-      .select({ status: orders.status })
+      .select({ status: orders.status, totalAmount: orders.totalAmount })
       .from(orders)
       .where(eq(orders.id, orderId))
       .limit(1);
+
+    const finalRefundAmount =
+      refundAmount !== undefined
+        ? Math.min(order?.totalAmount ?? existing.refundAmount, Math.max(0, refundAmount))
+        : existing.refundAmount;
+
+    let didRestoreStock = existing.stockRestored;
+    if (status === "refunded" && restoreStock && !existing.stockRestored) {
+      if (existing.items && existing.items.length > 0) {
+        const orderItemIds = existing.items.map((i) => i.orderItemId);
+        const skuRows = await tx
+          .select({ id: orderItems.id, variantSku: orderItems.variantSku })
+          .from(orderItems)
+          .where(inArray(orderItems.id, orderItemIds));
+        const skuByOrderItemId = new Map(
+          skuRows.map((r) => [r.id, r.variantSku])
+        );
+
+        await restoreOrderItemsStock(
+          tx,
+          existing.items.map((i) => ({
+            productId: i.productId,
+            variantId: i.variantId,
+            variantSku: skuByOrderItemId.get(i.orderItemId) ?? null,
+            quantity: i.quantity,
+          }))
+        );
+      } else {
+        const fallbackItems = await tx
+          .select({
+            productId: orderItems.productId,
+            variantId: orderItems.variantId,
+            variantSku: orderItems.variantSku,
+            quantity: orderItems.quantity,
+          })
+          .from(orderItems)
+          .where(eq(orderItems.orderId, orderId));
+
+        await restoreOrderItemsStock(tx, fallbackItems);
+      }
+      didRestoreStock = true;
+    }
 
     const isFinal = status === "rejected" || status === "refunded";
     const cleanedNote = adminNote?.trim() || null;
@@ -1026,6 +1531,8 @@ export async function updateOrderReturnStatus(params: {
       .update(orderReturns)
       .set({
         status,
+        refundAmount: finalRefundAmount,
+        stockRestored: didRestoreStock,
         adminNote: cleanedNote ?? existing.adminNote,
         resolvedAt: isFinal ? new Date() : existing.resolvedAt,
         updatedAt: new Date(),
@@ -1033,16 +1540,23 @@ export async function updateOrderReturnStatus(params: {
       .where(eq(orderReturns.id, existing.id))
       .returning();
 
+    const stockSuffix =
+      status === "refunded" && didRestoreStock && !existing.stockRestored
+        ? " (stok barang dikembalikan ke inventori)"
+        : "";
+
     const noteByStatus: Record<typeof status, string> = {
       approved: cleanedNote
         ? `Pengajuan retur/refund disetujui admin: ${cleanedNote}`
-        : "Pengajuan retur/refund disetujui admin — menunggu proses pengembalian dana",
+        : existing.type === "return_refund"
+          ? "Pengajuan retur disetujui admin — silakan kirim barang retur dan isi nomor resi"
+          : "Pengajuan refund disetujui admin — menunggu proses pengembalian dana",
       rejected: cleanedNote
         ? `Pengajuan retur/refund ditolak admin: ${cleanedNote}`
         : "Pengajuan retur/refund ditolak admin",
       refunded: cleanedNote
-        ? `Dana refund telah dikembalikan: ${cleanedNote}`
-        : "Dana refund telah selesai dikembalikan ke pembeli",
+        ? `Dana refund Rp ${finalRefundAmount.toLocaleString("id-ID")} telah dikembalikan: ${cleanedNote}${stockSuffix}`
+        : `Dana refund Rp ${finalRefundAmount.toLocaleString("id-ID")} telah selesai dikembalikan ke pembeli${stockSuffix}`,
     };
 
     const titleByStatus: Record<typeof status, string> = {
@@ -1117,7 +1631,7 @@ export async function assertVerifiedPurchase(
 }
 
 export async function getOrderAnalytics() {
-  await expireOverdueOrders();
+  await Promise.all([expireOverdueOrders(), autoCompleteDeliveredOrders()]);
 
   const sevenDaysAgo = new Date();
   sevenDaysAgo.setHours(0, 0, 0, 0);
@@ -1125,9 +1639,12 @@ export async function getOrderAnalytics() {
 
   const [
     [orderStats],
+    [refundStats],
+    [pendingReturnStats],
     [pendingStats],
     statusBreakdownRows,
     dailyRevenueRows,
+    dailyRefundRows,
     recentOrders,
   ] = await Promise.all([
     db
@@ -1137,6 +1654,17 @@ export async function getOrderAnalytics() {
       })
       .from(orders)
       .where(ne(orders.status, "cancelled")),
+    db
+      .select({
+        totalRefunded: sum(orderReturns.refundAmount),
+        refundCount: count(),
+      })
+      .from(orderReturns)
+      .where(eq(orderReturns.status, "refunded")),
+    db
+      .select({ total: count() })
+      .from(orderReturns)
+      .where(inArray(orderReturns.status, ["requested", "approved"])),
     db
       .select({ total: count() })
       .from(orders)
@@ -1155,10 +1683,27 @@ export async function getOrderAnalytics() {
         orders: count(),
       })
       .from(orders)
-      .where(gte(orders.createdAt, sevenDaysAgo))
+      .where(
+        and(gte(orders.createdAt, sevenDaysAgo), ne(orders.status, "cancelled"))
+      )
       .groupBy(sql`to_char(${orders.createdAt}, 'YYYY-MM-DD')`)
       .orderBy(sql`to_char(${orders.createdAt}, 'YYYY-MM-DD')`),
+    db
+      .select({
+        date: sql<string>`to_char(${orderReturns.resolvedAt}, 'YYYY-MM-DD')`,
+        refunded: sum(orderReturns.refundAmount),
+      })
+      .from(orderReturns)
+      .where(
+        and(
+          eq(orderReturns.status, "refunded"),
+          isNotNull(orderReturns.resolvedAt),
+          gte(orderReturns.resolvedAt, sevenDaysAgo)
+        )
+      )
+      .groupBy(sql`to_char(${orderReturns.resolvedAt}, 'YYYY-MM-DD')`),
     db.query.orders.findMany({
+      where: { isArchived: false },
       limit: 6,
       orderBy: { createdAt: "desc" },
       with: {
@@ -1176,6 +1721,10 @@ export async function getOrderAnalytics() {
       { revenue: Number(r.revenue ?? 0), orders: Number(r.orders ?? 0) },
     ])
   );
+  const dailyRefundMap = new Map(
+    dailyRefundRows.map((r) => [r.date, Number(r.refunded ?? 0)])
+  );
+
   const revenueByDay: Array<{ date: string; revenue: number; orders: number }> =
     [];
   for (let i = 0; i < 7; i++) {
@@ -1183,20 +1732,27 @@ export async function getOrderAnalytics() {
     d.setDate(sevenDaysAgo.getDate() + i);
     const iso = d.toISOString().slice(0, 10);
     const entry = dailyMap.get(iso);
+    const refundedOnDay = dailyRefundMap.get(iso) ?? 0;
     revenueByDay.push({
       date: iso,
-      revenue: entry?.revenue ?? 0,
+      revenue: Math.max(0, (entry?.revenue ?? 0) - refundedOnDay),
       orders: entry?.orders ?? 0,
     });
   }
 
   const totalOrders = Number(orderStats?.totalOrders ?? 0);
-  const totalRevenue = Number(orderStats?.totalRevenue ?? 0);
+  const grossRevenue = Number(orderStats?.totalRevenue ?? 0);
+  const refundedTotal = Number(refundStats?.totalRefunded ?? 0);
+  const netRevenue = Math.max(0, grossRevenue - refundedTotal);
 
   return {
     orders: totalOrders,
-    revenue: totalRevenue,
-    avgOrderValue: totalOrders > 0 ? Math.round(totalRevenue / totalOrders) : 0,
+    grossRevenue,
+    refundedTotal,
+    refundedCount: Number(refundStats?.refundCount ?? 0),
+    pendingReturnsCount: Number(pendingReturnStats?.total ?? 0),
+    revenue: netRevenue,
+    avgOrderValue: totalOrders > 0 ? Math.round(netRevenue / totalOrders) : 0,
     pendingOrders: Number(pendingStats?.total ?? 0),
     ordersByStatus: statusBreakdownRows.map((r) => ({
       status: r.status,

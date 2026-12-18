@@ -18,6 +18,7 @@ interface VoucherRow {
   minOrderAmount: number;
   maxDiscountAmount: number | null;
   usageLimit: number | null;
+  perUserLimit: number | null;
   usedCount: number;
   isActive: boolean;
   startsAt: string | null;
@@ -33,6 +34,7 @@ interface VoucherFormState {
   minOrderAmount: string;
   maxDiscountAmount: string;
   usageLimit: string;
+  perUserLimit: string;
   startsAt: string;
   expiresAt: string;
   isActive: boolean;
@@ -46,6 +48,7 @@ const EMPTY_FORM: VoucherFormState = {
   minOrderAmount: "0",
   maxDiscountAmount: "",
   usageLimit: "",
+  perUserLimit: "1",
   startsAt: "",
   expiresAt: "",
   isActive: true,
@@ -103,6 +106,7 @@ export default function AdminVouchersPage() {
       maxDiscountAmount:
         v.maxDiscountAmount != null ? String(v.maxDiscountAmount) : "",
       usageLimit: v.usageLimit != null ? String(v.usageLimit) : "",
+      perUserLimit: v.perUserLimit != null ? String(v.perUserLimit) : "",
       startsAt: toDateInputValue(v.startsAt),
       expiresAt: toDateInputValue(v.expiresAt),
       isActive: v.isActive,
@@ -125,6 +129,9 @@ export default function AdminVouchersPage() {
           : null,
         usageLimit: form.usageLimit.trim()
           ? parseInt(form.usageLimit, 10)
+          : null,
+        perUserLimit: form.perUserLimit.trim()
+          ? parseInt(form.perUserLimit, 10)
           : null,
         startsAt: form.startsAt ? new Date(form.startsAt).toISOString() : null,
         expiresAt: form.expiresAt
@@ -266,7 +273,12 @@ export default function AdminVouchersPage() {
                       : "Tanpa minimal"}
                   </td>
                   <td className="font-mono text-xs">
-                    {v.usedCount} / {v.usageLimit ?? "∞"}
+                    <p>
+                      {v.usedCount} / {v.usageLimit ?? "∞"}
+                    </p>
+                    <p className="text-[11px] text-base-content/55">
+                      Maks/akun: {v.perUserLimit ?? "∞"}
+                    </p>
                   </td>
                   <td className="text-xs text-base-content/60">
                     {v.expiresAt ? (
@@ -453,7 +465,7 @@ export default function AdminVouchersPage() {
 
                 <fieldset className="fieldset">
                   <legend className="fieldset-legend text-xs">
-                    Kuota Penggunaan (Opsional)
+                    Kuota Global (Opsional)
                   </legend>
                   <input
                     type="number"
@@ -463,6 +475,22 @@ export default function AdminVouchersPage() {
                       setForm({ ...form, usageLimit: e.target.value })
                     }
                     placeholder="Kosongkan = tanpa batas"
+                    className="input input-bordered input-sm w-full"
+                  />
+                </fieldset>
+
+                <fieldset className="fieldset">
+                  <legend className="fieldset-legend text-xs">
+                    Batas per Akun (Opsional)
+                  </legend>
+                  <input
+                    type="number"
+                    min={1}
+                    value={form.perUserLimit}
+                    onChange={(e) =>
+                      setForm({ ...form, perUserLimit: e.target.value })
+                    }
+                    placeholder="Contoh: 1 (kosongkan = tanpa batas)"
                     className="input input-bordered input-sm w-full"
                   />
                 </fieldset>

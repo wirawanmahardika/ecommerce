@@ -19,6 +19,7 @@ interface ProductRow {
   weightGrams?: number;
   imageUrl: string | null;
   isFeatured: boolean;
+  isActive: boolean;
   brandId: number;
   categoryId: number;
   brandName: string | null;
@@ -32,10 +33,12 @@ interface ProductImageForm {
 }
 
 interface ProductVariantForm {
+  id?: number;
   sku: string;
   name: string;
   price: string;
   stock: string;
+  weightGrams: string;
 }
 
 interface Option {
@@ -55,6 +58,7 @@ export default function AdminProductsPage() {
   const [query, setQuery] = useState("");
   const [filterCategory, setFilterCategory] = useState("");
   const [filterBrand, setFilterBrand] = useState("");
+  const [filterStatus, setFilterStatus] = useState("all");
   const [loading, setLoading] = useState(true);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -71,6 +75,7 @@ export default function AdminProductsPage() {
   const [weightGrams, setWeightGrams] = useState("500");
   const [imageUrl, setImageUrl] = useState("");
   const [isFeatured, setIsFeatured] = useState(false);
+  const [isActive, setIsActive] = useState(true);
   const [images, setImages] = useState<ProductImageForm[]>([]);
   const [variants, setVariants] = useState<ProductVariantForm[]>([]);
 
@@ -78,6 +83,8 @@ export default function AdminProductsPage() {
     const params = new URLSearchParams({
       page: String(page),
       limit: "15",
+      includeInactive: "true",
+      status: filterStatus,
     });
     if (query) params.set("q", query);
     if (filterCategory) params.set("categoryIds", filterCategory);
@@ -91,7 +98,7 @@ export default function AdminProductsPage() {
       })
       .catch(() => toast("Gagal memuat daftar produk", "error"))
       .finally(() => setLoading(false));
-  }, [page, query, filterCategory, filterBrand, toast]);
+  }, [page, query, filterCategory, filterBrand, filterStatus, toast]);
 
   useEffect(() => {
     loadProducts();
@@ -123,6 +130,7 @@ export default function AdminProductsPage() {
     setWeightGrams("500");
     setImageUrl("");
     setIsFeatured(false);
+    setIsActive(true);
     setImages([]);
     setVariants([]);
     setModalOpen(true);
@@ -147,6 +155,7 @@ export default function AdminProductsPage() {
     setWeightGrams(String(p.weightGrams ?? 500));
     setImageUrl(p.imageUrl ?? "");
     setIsFeatured(p.isFeatured);
+    setIsActive(p.isActive ?? true);
     setImages([]);
     setVariants([]);
     setModalOpen(true);
@@ -170,11 +179,20 @@ export default function AdminProductsPage() {
         if (Array.isArray(detail?.variants)) {
           setVariants(
             detail.variants.map(
-              (v: { sku: string; name: string; price: number; stock: number }) => ({
+              (v: {
+                id?: number;
+                sku: string;
+                name: string;
+                price: number;
+                stock: number;
+                weightGrams?: number | null;
+              }) => ({
+                id: v.id,
                 sku: v.sku,
                 name: v.name,
                 price: String(v.price),
                 stock: String(v.stock),
+                weightGrams: v.weightGrams != null ? String(v.weightGrams) : "",
               })
             )
           );
@@ -183,6 +201,24 @@ export default function AdminProductsPage() {
     } catch {
       // Fallback to basic product fields already loaded
     }
+  };
+
+  const handleToggleActive = async (p: ProductRow) => {
+    const res = await fetch(`/api/products/${p.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive: !p.isActive }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      toast(json.message ?? "Gagal mengubah status produk", "error");
+      return;
+    }
+    toast(
+      `Produk "${p.name}" ${!p.isActive ? "diaktifkan kembali" : "diarsipkan dari etalase"}`,
+      "success"
+    );
+    loadProducts();
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -199,6 +235,7 @@ export default function AdminProductsPage() {
         weightGrams: Math.max(10, Number(weightGrams) || 500),
         imageUrl: imageUrl || null,
         isFeatured,
+        isActive,
         images: images
           .filter((img) => img.url.trim().length > 0)
           .map((img, idx) => ({
@@ -210,10 +247,14 @@ export default function AdminProductsPage() {
         variants: variants
           .filter((v) => v.sku.trim() && v.name.trim())
           .map((v) => ({
+            ...(v.id != null ? { id: v.id } : {}),
             sku: v.sku.trim(),
             name: v.name.trim(),
             price: Number(v.price || 0),
             stock: Number(v.stock || 0),
+            weightGrams: v.weightGrams.trim()
+              ? Math.max(10, Number(v.weightGrams))
+              : null,
           })),
       };
 
@@ -256,7 +297,12 @@ export default function AdminProductsPage() {
       });
       const json = await res.json();
       if (!res.ok) {
-        toast(json.message ?? "Gagal menghapus produk", "error");
+        toast(
+          res.status === 409
+            ? "Produk pernah dipesan sehingga tidak dapat dihapus. Gunakan toggle Status untuk mengarsipkan dari etalase."
+            : json.message ?? "Gagal menghapus produk",
+          "error"
+        );
         return;
       }
       toast(`Produk "${pendingDelete.name}" dihapus`, "success");
@@ -337,6 +383,19 @@ export default function AdminProductsPage() {
           ))}
         </select>
 
+        <select
+          value={filterStatus}
+          onChange={(e) => {
+            setFilterStatus(e.target.value);
+            setPage(1);
+          }}
+          className="select select-bordered select-sm bg-base-100 sm:w-40"
+        >
+          <option value="all">Semua Status</option>
+          <option value="active">Aktif</option>
+          <option value="inactive">Diarsipkan</option>
+        </select>
+
         <button type="submit" className="btn btn-outline btn-sm border-base-300">
           Filter
         </button>
@@ -351,6 +410,7 @@ export default function AdminProductsPage() {
                 <th>Kategori / Brand</th>
                 <th>Harga</th>
                 <th>Stok</th>
+                <th>Status</th>
                 <th>Featured</th>
                 <th className="text-right">Aksi</th>
               </tr>
@@ -395,6 +455,20 @@ export default function AdminProductsPage() {
                     </span>
                   </td>
                   <td>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleActive(p)}
+                      title="Klik untuk mengubah status publikasi"
+                      className={`badge badge-sm cursor-pointer font-semibold ${
+                        p.isActive
+                          ? "badge-soft badge-success"
+                          : "badge-soft badge-ghost"
+                      }`}
+                    >
+                      {p.isActive ? "Aktif" : "Arsip"}
+                    </button>
+                  </td>
+                  <td>
                     {p.isFeatured ? (
                       <span className="badge badge-primary badge-soft badge-xs gap-1">
                         <Star className="h-3 w-3 fill-current" />
@@ -430,7 +504,7 @@ export default function AdminProductsPage() {
               {!loading && products.length === 0 && (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="py-10 text-center text-base-content/50"
                   >
                     Belum ada produk sesuai filter.
@@ -439,7 +513,7 @@ export default function AdminProductsPage() {
               )}
               {loading && (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center">
+                  <td colSpan={7} className="py-10 text-center">
                     <span className="loading loading-spinner loading-md text-primary" />
                   </td>
                 </tr>
@@ -655,6 +729,7 @@ export default function AdminProductsPage() {
                           name: "",
                           price: price || "0",
                           stock: stock || "0",
+                          weightGrams: "",
                         },
                       ])
                     }
@@ -663,8 +738,13 @@ export default function AdminProductsPage() {
                     + Varian
                   </button>
                 </div>
+                {variants.length > 0 && (
+                  <p className="text-[11px] text-base-content/55">
+                    Total stok produk otomatis disinkronkan dari jumlah stok varian. Kolom berat (g) opsional per varian.
+                  </p>
+                )}
                 {variants.map((v, idx) => (
-                  <div key={idx} className="grid grid-cols-12 items-center gap-2">
+                  <div key={v.id ?? `new-${idx}`} className="grid grid-cols-12 items-center gap-1.5">
                     <input
                       type="text"
                       placeholder="SKU"
@@ -676,7 +756,7 @@ export default function AdminProductsPage() {
                           )
                         )
                       }
-                      className="input input-bordered input-xs col-span-3"
+                      className="input input-bordered input-xs col-span-2"
                     />
                     <input
                       type="text"
@@ -689,7 +769,7 @@ export default function AdminProductsPage() {
                           )
                         )
                       }
-                      className="input input-bordered input-xs col-span-4"
+                      className="input input-bordered input-xs col-span-3"
                     />
                     <input
                       type="number"
@@ -717,6 +797,22 @@ export default function AdminProductsPage() {
                       }
                       className="input input-bordered input-xs col-span-2"
                     />
+                    <input
+                      type="number"
+                      placeholder="Berat (g)"
+                      min={10}
+                      value={v.weightGrams}
+                      onChange={(e) =>
+                        setVariants((prev) =>
+                          prev.map((item, i) =>
+                            i === idx
+                              ? { ...item, weightGrams: e.target.value }
+                              : item
+                          )
+                        )
+                      }
+                      className="input input-bordered input-xs col-span-2"
+                    />
                     <button
                       type="button"
                       onClick={() =>
@@ -730,17 +826,31 @@ export default function AdminProductsPage() {
                 ))}
               </div>
 
-              <label className="flex cursor-pointer items-center gap-2.5">
-                <input
-                  type="checkbox"
-                  checked={isFeatured}
-                  onChange={(e) => setIsFeatured(e.target.checked)}
-                  className="checkbox checkbox-primary checkbox-sm"
-                />
-                <span className="text-sm font-medium">
-                  Tampilkan di Produk Pilihan (Featured)
-                </span>
-              </label>
+              <div className="flex flex-wrap gap-5">
+                <label className="flex cursor-pointer items-center gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={isActive}
+                    onChange={(e) => setIsActive(e.target.checked)}
+                    className="checkbox checkbox-success checkbox-sm"
+                  />
+                  <span className="text-sm font-medium">
+                    Produk Aktif (Tampil di Etalase)
+                  </span>
+                </label>
+
+                <label className="flex cursor-pointer items-center gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={isFeatured}
+                    onChange={(e) => setIsFeatured(e.target.checked)}
+                    className="checkbox checkbox-primary checkbox-sm"
+                  />
+                  <span className="text-sm font-medium">
+                    Tampilkan di Produk Pilihan (Featured)
+                  </span>
+                </label>
+              </div>
 
               <div className="modal-action">
                 <button

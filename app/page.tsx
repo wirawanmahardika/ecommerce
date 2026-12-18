@@ -32,6 +32,7 @@ export default function HomePage() {
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [featured, setFeatured] = useState<ProductItem[]>([]);
   const [latest, setLatest] = useState<ProductItem[]>([]);
+  const [wishlistIds, setWishlistIds] = useState<number[]>([]);
   const [loadingCats, setLoadingCats] = useState(true);
   const [loadingProducts, setLoadingProducts] = useState(true);
 
@@ -41,6 +42,13 @@ export default function HomePage() {
       .then((j) => setCategories(j.data ?? []))
       .catch(() => { })
       .finally(() => setLoadingCats(false));
+
+    fetch("/api/wishlist?idsOnly=true")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (Array.isArray(j?.data)) setWishlistIds(j.data);
+      })
+      .catch(() => {});
 
     Promise.all([
       fetch("/api/products?featured=true").then((r) => r.json()),
@@ -332,7 +340,11 @@ export default function HomePage() {
         ) : showcaseProducts.length > 0 ? (
           <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
             {showcaseProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
+              <ProductCard
+                key={product.id}
+                product={product}
+                initialWishlisted={wishlistIds.includes(product.id)}
+              />
             ))}
           </div>
         ) : null}
@@ -359,7 +371,11 @@ export default function HomePage() {
           </div>
           <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
             {latest.slice(0, 4).map((product) => (
-              <ProductCard key={`latest-${product.id}`} product={product} />
+              <ProductCard
+                key={`latest-${product.id}`}
+                product={product}
+                initialWishlisted={wishlistIds.includes(product.id)}
+              />
             ))}
           </div>
         </section>

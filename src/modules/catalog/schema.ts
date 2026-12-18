@@ -54,6 +54,7 @@ export const products = pgTable(
     rating: numeric("rating", { precision: 2, scale: 1 }).default("5.0"),
     imageUrl: text("image_url"),
     isFeatured: boolean("is_featured").notNull().default(false),
+    isActive: boolean("is_active").notNull().default(true),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
@@ -62,6 +63,7 @@ export const products = pgTable(
     index("products_category_id_idx").on(table.categoryId),
     index("products_price_idx").on(table.price),
     index("products_is_featured_idx").on(table.isFeatured),
+    index("products_is_active_idx").on(table.isActive),
     index("products_created_at_idx").on(table.createdAt),
   ]
 );
@@ -102,6 +104,7 @@ export const productVariants = pgTable(
       .default({}),
     price: integer("price").notNull(),
     stock: integer("stock").notNull().default(0),
+    weightGrams: integer("weight_grams"),
     imageUrl: text("image_url"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),

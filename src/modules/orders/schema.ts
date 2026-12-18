@@ -1,6 +1,8 @@
 import {
+  boolean,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   serial,
@@ -12,6 +14,17 @@ import {
 import { users } from "@/src/modules/auth/schema";
 import { products, productVariants } from "@/src/modules/catalog/schema";
 import { vouchers } from "@/src/modules/vouchers/schema";
+
+export interface OrderReturnItemSnapshot {
+  orderItemId: number;
+  productId: number;
+  variantId: number | null;
+  productName: string;
+  variantName: string | null;
+  quantity: number;
+  unitPrice: number;
+  refundSubtotal: number;
+}
 
 export const orderStatusEnum = pgEnum("order_status", [
   "pending",
@@ -78,8 +91,11 @@ export const orders = pgTable(
     shippingWeightGrams: integer("shipping_weight_grams").notNull().default(500),
     totalAmount: integer("total_amount").notNull(),
     shippingAddress: text("shipping_address").notNull(),
+    buyerNote: text("buyer_note"),
     courier: varchar("courier", { length: 60 }),
     trackingNumber: varchar("tracking_number", { length: 120 }),
+    deliveredAt: timestamp("delivered_at"),
+    isArchived: boolean("is_archived").notNull().default(false),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
@@ -87,11 +103,13 @@ export const orders = pgTable(
     index("orders_user_created_idx").on(table.userId, table.createdAt),
     index("orders_status_idx").on(table.status),
     index("orders_payment_status_idx").on(table.paymentStatus),
+    index("orders_is_archived_idx").on(table.isArchived),
     index("orders_expiry_sweep_idx").on(
       table.status,
       table.paymentStatus,
       table.paymentExpiresAt
     ),
+    index("orders_autocomplete_sweep_idx").on(table.status, table.deliveredAt),
   ]
 );
 
@@ -159,7 +177,14 @@ export const orderReturns = pgTable(
     reason: varchar("reason", { length: 120 }).notNull(),
     description: text("description").notNull(),
     evidenceUrl: text("evidence_url"),
+    items: jsonb("items").$type<OrderReturnItemSnapshot[]>(),
     refundAmount: integer("refund_amount").notNull(),
+    returnCourier: varchar("return_courier", { length: 60 }),
+    returnTrackingNumber: varchar("return_tracking_number", { length: 120 }),
+    refundBankName: varchar("refund_bank_name", { length: 60 }),
+    refundAccountNumber: varchar("refund_account_number", { length: 60 }),
+    refundAccountHolder: varchar("refund_account_holder", { length: 120 }),
+    stockRestored: boolean("stock_restored").notNull().default(false),
     status: orderReturnStatusEnum("status").notNull().default("requested"),
     adminNote: text("admin_note"),
     resolvedAt: timestamp("resolved_at"),

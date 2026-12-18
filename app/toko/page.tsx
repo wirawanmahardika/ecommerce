@@ -41,6 +41,7 @@ function TokoCatalogContent({
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [categories, setCategories] = useState<FilterOption[]>([]);
   const [brands, setBrands] = useState<FilterOption[]>([]);
+  const [wishlistIds, setWishlistIds] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [query, setQuery] = useState(initialQuery);
@@ -62,6 +63,13 @@ function TokoCatalogContent({
     fetch("/api/brands")
       .then((r) => r.json())
       .then((j) => setBrands(j.data ?? []))
+      .catch(() => {});
+
+    fetch("/api/wishlist?idsOnly=true")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (Array.isArray(j?.data)) setWishlistIds(j.data);
+      })
       .catch(() => {});
   }, []);
 
@@ -607,7 +615,11 @@ function TokoCatalogContent({
                 }`}
               >
                 {products.map((product) => (
-                  <ProductCard key={product.id} product={product} />
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    initialWishlisted={wishlistIds.includes(product.id)}
+                  />
                 ))}
               </div>
             )}

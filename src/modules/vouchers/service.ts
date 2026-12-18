@@ -5,7 +5,7 @@ import {
   buildPaginationMeta,
   PaginationParams,
 } from "@/src/shared/lib/response";
-import { vouchers } from "./schema";
+import { voucherRedemptions, vouchers } from "./schema";
 
 export type VoucherRecord = typeof vouchers.$inferSelect;
 
@@ -17,6 +17,7 @@ export interface CreateVoucherInput {
   minOrderAmount?: number;
   maxDiscountAmount?: number | null;
   usageLimit?: number | null;
+  perUserLimit?: number | null;
   isActive?: boolean;
   startsAt?: string | null;
   expiresAt?: string | null;
@@ -86,7 +87,8 @@ export function assertVoucherEligible(
 export async function claimVoucherForOrder(
   tx: DbTransaction,
   rawCode: string,
-  subtotal: number
+  subtotal: number,
+  userId?: string
 ): Promise<{
   voucherId: number;
   voucherCode: string;
@@ -105,7 +107,41 @@ export async function claimVoucherForOrder(
 
   assertVoucherEligible(voucher, subtotal);
 
-  // Atomic quota claim prevents overshooting usageLimit under concurrency
+  // Enforce per-user quota atomically when perUserLimit is configured
+  if (voucher.perUserLimit != null && userId) {
+    await tx
+      .insert(voucherRedemptions)
+      .values({
+        voucherId: voucher.id,
+        userId,
+        usedCount: 0,
+      })
+      .onConflictDoNothing();
+
+    const [claimedUserQuota] = await tx
+      .update(voucherRedemptions)
+      .set({
+        usedCount: sql`${voucherRedemptions.usedCount} + 1`,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(voucherRedemptions.voucherId, voucher.id),
+          eq(voucherRedemptions.userId, userId),
+          lt(voucherRedemptions.usedCount, voucher.perUserLimit)
+        )
+      )
+      .returning({ id: voucherRedemptions.id });
+
+    if (!claimedUserQuota) {
+      throw new AppError(
+        `Anda sudah mencapai batas penggunaan voucher ini (maksimal ${voucher.perUserLimit}x per akun)`,
+        400
+      );
+    }
+  }
+
+  // Atomic global quota claim prevents overshooting usageLimit under concurrency
   const [claimedVoucher] = await tx
     .update(vouchers)
     .set({
@@ -137,7 +173,8 @@ export async function claimVoucherForOrder(
 
 export async function releaseVoucherQuota(
   tx: DbTransaction,
-  voucherId: number
+  voucherId: number,
+  userId?: string
 ): Promise<void> {
   await tx
     .update(vouchers)
@@ -146,11 +183,27 @@ export async function releaseVoucherQuota(
       updatedAt: new Date(),
     })
     .where(eq(vouchers.id, voucherId));
+
+  if (userId) {
+    await tx
+      .update(voucherRedemptions)
+      .set({
+        usedCount: sql`GREATEST(${voucherRedemptions.usedCount} - 1, 0)`,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(voucherRedemptions.voucherId, voucherId),
+          eq(voucherRedemptions.userId, userId)
+        )
+      );
+  }
 }
 
 export async function validateVoucherForSubtotal(
   rawCode: string,
-  subtotal: number
+  subtotal: number,
+  userId?: string
 ) {
   const normalizedCode = rawCode.trim().toUpperCase();
   const [voucher] = await db
@@ -164,6 +217,27 @@ export async function validateVoucherForSubtotal(
   }
 
   assertVoucherEligible(voucher, subtotal);
+
+  if (voucher.perUserLimit != null && userId) {
+    const [redemption] = await db
+      .select({ usedCount: voucherRedemptions.usedCount })
+      .from(voucherRedemptions)
+      .where(
+        and(
+          eq(voucherRedemptions.voucherId, voucher.id),
+          eq(voucherRedemptions.userId, userId)
+        )
+      )
+      .limit(1);
+
+    if ((redemption?.usedCount ?? 0) >= voucher.perUserLimit) {
+      throw new AppError(
+        `Anda sudah mencapai batas penggunaan voucher ini (maksimal ${voucher.perUserLimit}x per akun)`,
+        400
+      );
+    }
+  }
+
   const discountAmount = calculateVoucherDiscount(voucher, subtotal);
 
   return {
@@ -216,6 +290,7 @@ export async function createVoucher(input: CreateVoucherInput) {
       minOrderAmount: input.minOrderAmount ?? 0,
       maxDiscountAmount: input.maxDiscountAmount ?? null,
       usageLimit: input.usageLimit ?? null,
+      perUserLimit: input.perUserLimit ?? null,
       isActive: input.isActive ?? true,
       startsAt,
       expiresAt,
@@ -282,6 +357,9 @@ export async function updateVoucher(
         : {}),
       ...(input.usageLimit !== undefined
         ? { usageLimit: input.usageLimit }
+        : {}),
+      ...(input.perUserLimit !== undefined
+        ? { perUserLimit: input.perUserLimit }
         : {}),
       ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
       ...(parsedStartsAt !== undefined ? { startsAt: parsedStartsAt } : {}),

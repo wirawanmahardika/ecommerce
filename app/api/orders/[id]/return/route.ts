@@ -1,8 +1,10 @@
 import { NextRequest } from "next/server";
-import { requireAdmin, requireAuth } from "@/src/modules/auth";
+import { requireAnyActor, requireAuth } from "@/src/modules/auth";
 import {
   createOrderReturnSchema,
   requestOrderReturn,
+  submitReturnShipment,
+  submitReturnTrackingSchema,
   updateOrderReturnSchema,
   updateOrderReturnStatus,
 } from "@/src/modules/orders";
@@ -47,7 +49,7 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAdmin();
+  const auth = await requireAnyActor();
   if (auth.error) return auth.error;
 
   try {
@@ -58,22 +60,46 @@ export async function PATCH(
     }
 
     const body = await req.json();
-    const parsed = updateOrderReturnSchema.safeParse(body);
-    if (!parsed.success) {
+
+    if (auth.user.role === "admin") {
+      const parsed = updateOrderReturnSchema.safeParse(body);
+      if (!parsed.success) {
+        return fail(
+          parsed.error.issues[0]?.message ?? "Data pembaruan retur tidak valid",
+          400
+        );
+      }
+
+      const updated = await updateOrderReturnStatus({
+        orderId,
+        status: parsed.data.status,
+        adminNote: parsed.data.adminNote,
+        refundAmount: parsed.data.refundAmount,
+        restoreStock: parsed.data.restoreStock,
+        actor: auth.user,
+      });
+
+      return ok(updated, "Status pengajuan retur berhasil diperbarui");
+    }
+
+    // Customer submits return shipment tracking once return_refund is approved
+    const parsedTracking = submitReturnTrackingSchema.safeParse(body);
+    if (!parsedTracking.success) {
       return fail(
-        parsed.error.issues[0]?.message ?? "Data pembaruan retur tidak valid",
+        parsedTracking.error.issues[0]?.message ??
+          "Data resi pengembalian tidak valid",
         400
       );
     }
 
-    const updated = await updateOrderReturnStatus({
+    const updated = await submitReturnShipment({
       orderId,
-      status: parsed.data.status,
-      adminNote: parsed.data.adminNote,
-      actor: auth.user,
+      userId: auth.user.id,
+      returnCourier: parsedTracking.data.returnCourier,
+      returnTrackingNumber: parsedTracking.data.returnTrackingNumber,
     });
 
-    return ok(updated, "Status pengajuan retur berhasil diperbarui");
+    return ok(updated, "Nomor resi pengembalian barang berhasil disimpan");
   } catch (err) {
     return handleApiError(err);
   }

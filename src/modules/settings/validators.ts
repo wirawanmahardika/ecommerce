@@ -153,6 +153,18 @@ export const updateStoreSettingsSchema = z.object({
     .min(1, "Batas waktu pembayaran minimal 1 jam")
     .max(168, "Batas waktu pembayaran maksimal 168 jam (7 hari)")
     .default(24),
+  autoCompleteDays: z.coerce
+    .number()
+    .int("Masa selesai otomatis harus berupa bilangan bulat")
+    .min(1, "Masa selesai otomatis minimal 1 hari")
+    .max(30, "Masa selesai otomatis maksimal 30 hari")
+    .default(3),
+  returnWindowDays: z.coerce
+    .number()
+    .int("Batas waktu pengajuan retur harus berupa bilangan bulat")
+    .min(1, "Batas waktu pengajuan retur minimal 1 hari")
+    .max(60, "Batas waktu pengajuan retur maksimal 60 hari")
+    .default(7),
   bankAccounts: z
     .array(bankAccountSchema)
     .max(10, "Maksimal 10 rekening bank")

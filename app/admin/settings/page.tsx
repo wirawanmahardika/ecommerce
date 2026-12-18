@@ -580,6 +580,60 @@ export default function AdminSettingsPage() {
                   setelah batas ini (1–168 jam).
                 </p>
               </fieldset>
+
+              <fieldset className="fieldset">
+                <legend className="fieldset-legend">
+                  Selesai Otomatis Setelah Tiba (Hari) *
+                </legend>
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  max={30}
+                  value={form.autoCompleteDays ?? 3}
+                  onChange={(e) =>
+                    setForm((p) => ({
+                      ...p,
+                      autoCompleteDays: Math.min(
+                        30,
+                        Math.max(1, Number(e.target.value) || 1)
+                      ),
+                    }))
+                  }
+                  className="input input-bordered w-full tabular-nums"
+                />
+                <p className="label text-xs text-base-content/55">
+                  Pesanan berstatus tiba (delivered) otomatis selesai jika tidak
+                  ada komplain/retur (1–30 hari).
+                </p>
+              </fieldset>
+
+              <fieldset className="fieldset">
+                <legend className="fieldset-legend">
+                  Batas Waktu Pengajuan Retur (Hari) *
+                </legend>
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  max={60}
+                  value={form.returnWindowDays ?? 7}
+                  onChange={(e) =>
+                    setForm((p) => ({
+                      ...p,
+                      returnWindowDays: Math.min(
+                        60,
+                        Math.max(1, Number(e.target.value) || 1)
+                      ),
+                    }))
+                  }
+                  className="input input-bordered w-full tabular-nums"
+                />
+                <p className="label text-xs text-base-content/55">
+                  Pembeli dapat mengajukan retur/refund maksimal sekian hari
+                  setelah pesanan diterima (1–60 hari).
+                </p>
+              </fieldset>
             </div>
 
             <div className="rounded-box border border-base-300 bg-base-200/35 p-4 space-y-3">

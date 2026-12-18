@@ -52,6 +52,13 @@ const voucherFields = {
     .max(MAX_PG_INT, "Batas penggunaan melebihi batas maksimum")
     .nullable()
     .optional(),
+  perUserLimit: z.coerce
+    .number()
+    .int("Batas per pengguna harus bilangan bulat")
+    .positive("Batas per pengguna minimal 1")
+    .max(MAX_PG_INT, "Batas per pengguna melebihi batas maksimum")
+    .nullable()
+    .optional(),
   isActive: z.boolean().optional(),
   startsAt: optionalDateStringSchema,
   expiresAt: optionalDateStringSchema,

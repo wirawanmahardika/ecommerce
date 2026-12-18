@@ -62,6 +62,12 @@ export const storeSettings = pgTable("store_settings", {
   paymentExpiryHours: integer("payment_expiry_hours")
     .notNull()
     .default(DEFAULT_STORE_SETTINGS.paymentExpiryHours),
+  autoCompleteDays: integer("auto_complete_days")
+    .notNull()
+    .default(DEFAULT_STORE_SETTINGS.autoCompleteDays),
+  returnWindowDays: integer("return_window_days")
+    .notNull()
+    .default(DEFAULT_STORE_SETTINGS.returnWindowDays),
   bankAccounts: jsonb("bank_accounts")
     .$type<BankAccountSetting[]>()
     .notNull()

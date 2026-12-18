@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+const strongPasswordSchema = z
+  .string()
+  .min(8, "Password minimal 8 karakter")
+  .regex(/[A-Z]/, "Password harus mengandung minimal 1 huruf besar")
+  .regex(/[0-9]/, "Password harus mengandung minimal 1 angka");
+
 export const signupSchema = z.object({
   fullname: z
     .string()
@@ -20,11 +26,7 @@ export const signupSchema = z.object({
     .trim()
     .email("Format email tidak valid")
     .max(255, "Email maksimal 255 karakter"),
-  password: z
-    .string()
-    .min(8, "Password minimal 8 karakter")
-    .regex(/[A-Z]/, "Password harus mengandung minimal 1 huruf besar")
-    .regex(/[0-9]/, "Password harus mengandung minimal 1 angka"),
+  password: strongPasswordSchema,
 });
 
 export const loginSchema = z.object({
@@ -57,4 +59,26 @@ export const updateProfileSchema = z.object({
     .email("Format email tidak valid")
     .max(255, "Email maksimal 255 karakter"),
   avatarUrl: z.string().trim().nullable().optional(),
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, "Password saat ini wajib diisi"),
+  newPassword: strongPasswordSchema,
+});
+
+export const forgotPasswordSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .email("Format email tidak valid")
+    .max(255, "Email maksimal 255 karakter"),
+});
+
+export const resetPasswordSchema = z.object({
+  token: z.string().trim().min(20, "Token reset password tidak valid"),
+  newPassword: strongPasswordSchema,
+});
+
+export const verifyEmailSchema = z.object({
+  token: z.string().trim().min(20, "Token verifikasi email tidak valid"),
 });

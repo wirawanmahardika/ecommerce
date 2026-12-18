@@ -36,8 +36,23 @@ export const checkoutSchema = z
       .max(50, "Kode voucher maksimal 50 karakter")
       .nullable()
       .optional(),
+    buyerNote: z
+      .string()
+      .trim()
+      .max(500, "Catatan pesanan maksimal 500 karakter")
+      .nullable()
+      .optional(),
     paymentMethod: paymentMethodSchema.default("cod"),
     paymentProofUrl: z.string().trim().min(1).nullable().optional(),
+    cartItemIds: z
+      .array(
+        z.coerce
+          .number()
+          .int()
+          .positive("ID item keranjang tidak valid")
+          .max(MAX_PG_INT, "ID item keranjang tidak valid")
+      )
+      .optional(),
     items: z
       .array(
         z.object({
@@ -136,6 +151,53 @@ export const createOrderReturnSchema = z.object({
     .min(10, "Jelaskan kendala minimal 10 karakter")
     .max(1000, "Deskripsi kendala maksimal 1000 karakter"),
   evidenceUrl: z.string().trim().nullable().optional(),
+  items: z
+    .array(
+      z.object({
+        orderItemId: z.coerce
+          .number()
+          .int()
+          .positive("ID item pesanan tidak valid")
+          .max(MAX_PG_INT, "ID item pesanan tidak valid"),
+        quantity: z.coerce
+          .number()
+          .int("Kuantitas retur harus bilangan bulat")
+          .positive("Kuantitas retur minimal 1")
+          .max(MAX_PG_INT, "Kuantitas retur melebihi batas"),
+      })
+    )
+    .optional(),
+  refundBankName: z
+    .string()
+    .trim()
+    .max(60, "Nama bank/e-wallet maksimal 60 karakter")
+    .nullable()
+    .optional(),
+  refundAccountNumber: z
+    .string()
+    .trim()
+    .max(60, "Nomor rekening/e-wallet maksimal 60 karakter")
+    .nullable()
+    .optional(),
+  refundAccountHolder: z
+    .string()
+    .trim()
+    .max(120, "Nama pemilik rekening maksimal 120 karakter")
+    .nullable()
+    .optional(),
+});
+
+export const submitReturnTrackingSchema = z.object({
+  returnCourier: z
+    .string()
+    .trim()
+    .min(2, "Nama ekspedisi minimal 2 karakter")
+    .max(60, "Nama ekspedisi maksimal 60 karakter"),
+  returnTrackingNumber: z
+    .string()
+    .trim()
+    .min(3, "Nomor resi pengembalian minimal 3 karakter")
+    .max(120, "Nomor resi pengembalian maksimal 120 karakter"),
 });
 
 export const updateOrderReturnSchema = z.object({
@@ -146,4 +208,11 @@ export const updateOrderReturnSchema = z.object({
     .max(500, "Catatan admin maksimal 500 karakter")
     .nullable()
     .optional(),
+  refundAmount: z.coerce
+    .number()
+    .int("Nominal refund harus bilangan bulat")
+    .min(0, "Nominal refund tidak boleh negatif")
+    .max(MAX_PG_INT, "Nominal refund melebihi batas")
+    .optional(),
+  restoreStock: z.boolean().optional(),
 });

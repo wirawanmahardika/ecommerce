@@ -44,6 +44,8 @@ function mapRowToSettings(
     shippingFee: row.shippingFee,
     shippingConfig: normalizeShippingConfig(row.shippingConfig, row.shippingFee),
     paymentExpiryHours: row.paymentExpiryHours,
+    autoCompleteDays: row.autoCompleteDays,
+    returnWindowDays: row.returnWindowDays,
     bankAccounts: Array.isArray(row.bankAccounts) ? row.bankAccounts : [],
     qrisMerchantName: row.qrisMerchantName,
     qrisNmid: row.qrisNmid,
@@ -106,6 +108,31 @@ export async function getStorePaymentExpiryHours(
   return row?.paymentExpiryHours ?? DEFAULT_STORE_SETTINGS.paymentExpiryHours;
 }
 
+export async function getStoreOrderPolicies(executor: DbExecutor = db): Promise<{
+  paymentExpiryHours: number;
+  autoCompleteDays: number;
+  returnWindowDays: number;
+}> {
+  const [row] = await executor
+    .select({
+      paymentExpiryHours: storeSettings.paymentExpiryHours,
+      autoCompleteDays: storeSettings.autoCompleteDays,
+      returnWindowDays: storeSettings.returnWindowDays,
+    })
+    .from(storeSettings)
+    .where(eq(storeSettings.id, SINGLETON_ID))
+    .limit(1);
+
+  return {
+    paymentExpiryHours:
+      row?.paymentExpiryHours ?? DEFAULT_STORE_SETTINGS.paymentExpiryHours,
+    autoCompleteDays:
+      row?.autoCompleteDays ?? DEFAULT_STORE_SETTINGS.autoCompleteDays,
+    returnWindowDays:
+      row?.returnWindowDays ?? DEFAULT_STORE_SETTINGS.returnWindowDays,
+  };
+}
+
 export async function updateStoreSettings(
   input: UpdateStoreSettingsInput
 ): Promise<StoreSettingsData> {
@@ -139,6 +166,8 @@ export async function updateStoreSettings(
       shippingFee: input.shippingConfig.zoneRates.jawa_bali,
       shippingConfig: input.shippingConfig,
       paymentExpiryHours: input.paymentExpiryHours,
+      autoCompleteDays: input.autoCompleteDays,
+      returnWindowDays: input.returnWindowDays,
       bankAccounts: input.bankAccounts,
       qrisMerchantName: input.qrisMerchantName,
       qrisNmid: input.qrisNmid,
@@ -169,6 +198,8 @@ export async function updateStoreSettings(
           shippingFee: values.shippingFee,
           shippingConfig: values.shippingConfig,
           paymentExpiryHours: values.paymentExpiryHours,
+          autoCompleteDays: values.autoCompleteDays,
+          returnWindowDays: values.returnWindowDays,
           bankAccounts: values.bankAccounts,
           qrisMerchantName: values.qrisMerchantName,
           qrisNmid: values.qrisNmid,

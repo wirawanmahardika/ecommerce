@@ -13,11 +13,108 @@ export interface CreateNotificationInput {
   title: string;
   message: string;
   link?: string | null;
+  emailTo?: string | null;
+}
+
+export interface TransactionalEmailInput {
+  to: string;
+  subject: string;
+  text: string;
+  html?: string;
 }
 
 /**
- * Titik ekstensi untuk integrasi Email / WhatsApp di masa mendatang.
- * Saat ini hanya mencatat notifikasi in-app di database.
+ * Mengirim email transaksional melalui Resend jika RESEND_API_KEY dikonfigurasi.
+ * Di lingkungan lokal tanpa API key, hanya mencatat log agar alur tetap berjalan mulus.
+ */
+export async function sendTransactionalEmail(
+  input: TransactionalEmailInput
+): Promise<{ delivered: boolean; provider: "resend" | "console" }> {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const fromEmail =
+    process.env.EMAIL_FROM?.trim() || "TokoSedia <no-reply@tokosedia.local>";
+
+  if (!apiKey) {
+    console.info(
+      `[Email:Console] To: ${input.to} | Subject: ${input.subject}\n${input.text}`
+    );
+    return { delivered: false, provider: "console" };
+  }
+
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: fromEmail,
+        to: [input.to],
+        subject: input.subject,
+        text: input.text,
+        ...(input.html ? { html: input.html } : {}),
+      }),
+    });
+    return { delivered: res.ok, provider: "resend" };
+  } catch (err) {
+    console.error("[Email:Resend] Gagal mengirim email:", err);
+    return { delivered: false, provider: "resend" };
+  }
+}
+
+function dispatchExternalNotificationHook(payload: {
+  id: number;
+  audience: NotificationAudience;
+  userId: string | null;
+  orderId: number | null;
+  title: string;
+  message: string;
+  link: string | null;
+  emailTo?: string | null;
+}) {
+  const webhookUrl =
+    process.env.NOTIFICATION_WEBHOOK_URL?.trim() ||
+    process.env.WHATSAPP_WEBHOOK_URL?.trim();
+
+  if (webhookUrl) {
+    queueMicrotask(() => {
+      fetch(webhookUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(process.env.NOTIFICATION_WEBHOOK_SECRET
+            ? {
+                "X-Webhook-Secret": process.env.NOTIFICATION_WEBHOOK_SECRET,
+              }
+            : {}),
+        },
+        body: JSON.stringify({
+          event: "notification.created",
+          timestamp: new Date().toISOString(),
+          data: payload,
+        }),
+      }).catch((err) => {
+        console.error("[NotificationWebhook] Gagal mengirim webhook:", err);
+      });
+    });
+  }
+
+  if (payload.emailTo && process.env.RESEND_API_KEY?.trim()) {
+    queueMicrotask(() => {
+      sendTransactionalEmail({
+        to: payload.emailTo!,
+        subject: payload.title,
+        text: payload.message,
+      }).catch(() => {});
+    });
+  }
+}
+
+/**
+ * Mencatat notifikasi in-app di database dan meneruskan ke kanal eksternal
+ * (Email via RESEND_API_KEY atau Webhook WhatsApp/Slack via NOTIFICATION_WEBHOOK_URL)
+ * secara non-blocking bila dikonfigurasi.
  */
 export async function createNotification(
   executor: DbExecutor,
@@ -35,6 +132,17 @@ export async function createNotification(
       isRead: false,
     })
     .returning();
+
+  dispatchExternalNotificationHook({
+    id: created.id,
+    audience: created.audience,
+    userId: created.userId,
+    orderId: created.orderId,
+    title: created.title,
+    message: created.message,
+    link: created.link,
+    emailTo: input.emailTo ?? null,
+  });
 
   return created;
 }

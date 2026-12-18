@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { requireAdmin } from "@/src/modules/auth";
+import { getAdminSessionUser, requireAdmin } from "@/src/modules/auth";
 import {
   deleteProduct,
   getProductByIdOrSlug,
@@ -18,7 +18,10 @@ export async function GET(
       return fail("ID atau slug produk tidak valid", 400);
     }
 
-    const product = await getProductByIdOrSlug(id.trim());
+    const adminUser = await getAdminSessionUser();
+    const product = await getProductByIdOrSlug(id.trim(), {
+      includeInactive: Boolean(adminUser),
+    });
     return ok(product);
   } catch (err) {
     return handleApiError(err);

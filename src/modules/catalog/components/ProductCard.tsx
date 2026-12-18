@@ -7,6 +7,7 @@ import {
   ArrowUpRight,
   Check,
   Flame,
+  Heart,
   Layers,
   Package,
   ShoppingBag,
@@ -31,17 +32,52 @@ export interface ProductItem {
 export default function ProductCard({
   product,
   onAdded,
+  initialWishlisted = false,
+  onWishlistChange,
 }: {
   product: ProductItem;
   onAdded?: () => void;
+  initialWishlisted?: boolean;
+  onWishlistChange?: (productId: number, wishlisted: boolean) => void;
 }) {
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
+  const [overrideWishlisted, setOverrideWishlisted] = useState<boolean | null>(
+    null
+  );
+  const [togglingWishlist, setTogglingWishlist] = useState(false);
+  const wishlisted = overrideWishlisted ?? initialWishlisted;
   const router = useRouter();
   const detailHref = `/toko/${product.slug || product.id}`;
   const hasVariants = (product.variantCount ?? 0) > 0;
-  const isOutOfStock = !hasVariants && product.stock <= 0;
+  const isOutOfStock = product.stock <= 0;
   const isLowStock = !hasVariants && product.stock > 0 && product.stock <= 5;
+
+  const handleToggleWishlist = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (togglingWishlist) return;
+    setTogglingWishlist(true);
+    try {
+      const res = await fetch("/api/wishlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId: product.id }),
+      });
+      if (res.status === 401) {
+        router.push("/login");
+        return;
+      }
+      if (res.ok) {
+        const json = await res.json();
+        const next = Boolean(json.data?.wishlisted);
+        setOverrideWishlisted(next);
+        onWishlistChange?.(product.id, next);
+      }
+    } finally {
+      setTogglingWishlist(false);
+    }
+  };
 
   const handleAddToCart = async () => {
     setAdding(true);
@@ -116,11 +152,29 @@ export default function ProductCard({
             )}
           </div>
 
-          {product.brandName && (
-            <span className="rounded-full border border-base-300/80 bg-base-100/90 px-2.5 py-1 text-[11px] font-semibold text-base-content/80 shadow-2xs backdrop-blur-xs">
-              {product.brandName}
-            </span>
-          )}
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            {product.brandName && (
+              <span className="rounded-full border border-base-300/80 bg-base-100/90 px-2.5 py-1 text-[11px] font-semibold text-base-content/80 shadow-2xs backdrop-blur-xs">
+                {product.brandName}
+              </span>
+            )}
+            <button
+              type="button"
+              disabled={togglingWishlist}
+              onClick={handleToggleWishlist}
+              aria-label={wishlisted ? "Hapus dari wishlist" : "Simpan ke wishlist"}
+              title={wishlisted ? "Tersimpan di Wishlist" : "Simpan ke Wishlist"}
+              className={`flex h-8 w-8 items-center justify-center rounded-full border shadow-2xs backdrop-blur-xs transition ${
+                wishlisted
+                  ? "border-error/40 bg-error/15 text-error"
+                  : "border-base-300/80 bg-base-100/90 text-base-content/60 hover:border-error/40 hover:text-error"
+              }`}
+            >
+              <Heart
+                className={`h-3.5 w-3.5 ${wishlisted ? "fill-current" : ""}`}
+              />
+            </button>
+          </div>
         </div>
 
         {/* Subtle Quick-View Corner Indicator */}

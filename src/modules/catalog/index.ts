@@ -7,6 +7,7 @@ export {
   getProductById,
   getProductByIdOrSlug,
   getProductBySlug,
+  getProductsByIdsForWishlist,
   listProducts,
   reserveOrderItemsStock,
   restoreOrderItemsStock,

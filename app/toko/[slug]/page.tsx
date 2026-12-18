@@ -10,6 +10,7 @@ import {
   ChevronRight,
   CreditCard,
   Flame,
+  Heart,
   MessageSquare,
   Minus,
   Package,
@@ -23,6 +24,7 @@ import {
 } from "lucide-react";
 import Navbar from "@/src/shared/layouts/Navbar";
 import Footer from "@/src/shared/layouts/Footer";
+import { formatWeight } from "@/src/shared/lib/shipping";
 import { formatCurrency, formatDate } from "@/src/shared/lib/utils";
 import { useStoreSettings } from "@/src/shared/ui/StoreSettingsProvider";
 import { ProductCard, type ProductItem } from "@/src/modules/catalog/client";
@@ -43,6 +45,7 @@ interface ProductVariant {
   attributes: Record<string, string>;
   price: number;
   stock: number;
+  weightGrams?: number | null;
   imageUrl: string | null;
 }
 
@@ -53,6 +56,7 @@ interface ProductDetail {
   description: string | null;
   price: number;
   stock: number;
+  weightGrams?: number;
   rating: string | null;
   imageUrl: string | null;
   isFeatured: boolean;
@@ -96,6 +100,8 @@ export default function ProductDetailPage() {
   >(undefined);
   const [reviews, setReviews] = useState<ProductReviewItem[]>([]);
   const [reviewTotal, setReviewTotal] = useState(0);
+  const [wishlisted, setWishlisted] = useState(false);
+  const [togglingWishlist, setTogglingWishlist] = useState(false);
 
   useEffect(() => {
     if (!slug) return;
@@ -158,7 +164,15 @@ export default function ProductDetailPage() {
           })
           .catch(() => {});
 
-        return Promise.all([relatedPromise, reviewsPromise]);
+        const wishlistPromise = fetch("/api/wishlist?idsOnly=true")
+          .then((r) => (r.ok ? r.json() : null))
+          .then((wJson) => {
+            if (cancelled || !Array.isArray(wJson?.data)) return;
+            setWishlisted((wJson.data as number[]).includes(data.id));
+          })
+          .catch(() => {});
+
+        return Promise.all([relatedPromise, reviewsPromise, wishlistPromise]);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -207,6 +221,8 @@ export default function ProductDetailPage() {
   const displayStock = selectedVariant
     ? selectedVariant.stock
     : (product?.stock ?? 0);
+  const displayWeightGrams =
+    selectedVariant?.weightGrams ?? product?.weightGrams ?? 500;
   const displayedImage =
     activeImage || selectedVariant?.imageUrl || galleryImages[0] || null;
 
@@ -295,7 +311,10 @@ export default function ProductDetailPage() {
       await refreshNavbarCartCount();
 
       if (mode === "buy") {
-        router.push("/cart");
+        const addedCartId = json.data?.id ?? json.data?.item?.id;
+        router.push(
+          addedCartId ? `/cart?select=${addedCartId}` : "/cart"
+        );
         return;
       }
 
@@ -303,6 +322,28 @@ export default function ProductDetailPage() {
       setTimeout(() => setAddedFeedback(false), 1800);
     } finally {
       setSubmitting(null);
+    }
+  };
+
+  const handleToggleWishlist = async () => {
+    if (!product || togglingWishlist) return;
+    setTogglingWishlist(true);
+    try {
+      const res = await fetch("/api/wishlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId: product.id }),
+      });
+      if (res.status === 401) {
+        router.push("/login");
+        return;
+      }
+      if (res.ok) {
+        const json = await res.json();
+        setWishlisted(Boolean(json.data?.wishlisted));
+      }
+    } finally {
+      setTogglingWishlist(false);
     }
   };
 
@@ -491,15 +532,20 @@ export default function ProductDetailPage() {
                     <h1 className="text-2xl font-extrabold leading-tight tracking-tight text-base-content sm:text-3xl">
                       {product.name}
                     </h1>
-                    {selectedVariant && (
-                      <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg bg-base-200 px-2.5 py-1 text-xs text-base-content/65">
-                        <Tag className="h-3 w-3 text-primary" />
-                        <span>SKU:</span>
-                        <span className="font-mono font-bold text-base-content">
-                          {selectedVariant.sku}
-                        </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {selectedVariant && (
+                        <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg bg-base-200 px-2.5 py-1 text-xs text-base-content/65">
+                          <Tag className="h-3 w-3 text-primary" />
+                          <span>SKU:</span>
+                          <span className="font-mono font-bold text-base-content">
+                            {selectedVariant.sku}
+                          </span>
+                        </p>
+                      )}
+                      <p className="mt-1.5 inline-flex items-center gap-1 rounded-lg bg-base-200 px-2.5 py-1 text-xs font-medium text-base-content/65">
+                        Berat: {formatWeight(displayWeightGrams)}
                       </p>
-                    )}
+                    </div>
                   </div>
 
                   {/* Price Showcase */}
@@ -709,6 +755,22 @@ export default function ProductDetailPage() {
                       )}
                     </button>
                   </div>
+
+                  <button
+                    type="button"
+                    disabled={togglingWishlist}
+                    onClick={handleToggleWishlist}
+                    className={`btn btn-sm mt-3 h-10 w-full gap-2 rounded-2xl font-bold ${
+                      wishlisted
+                        ? "btn-soft btn-error"
+                        : "btn-ghost border border-base-300"
+                    }`}
+                  >
+                    <Heart
+                      className={`h-4 w-4 ${wishlisted ? "fill-current" : ""}`}
+                    />
+                    {wishlisted ? "Tersimpan di Wishlist" : "Simpan ke Wishlist"}
+                  </button>
 
                   {/* Guarantees Grid */}
                   <div className="mt-6 grid grid-cols-1 gap-2.5 border-t border-base-200 pt-5 text-xs sm:grid-cols-3">

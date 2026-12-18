@@ -36,6 +36,8 @@ export interface ProductListFilters {
   maxPrice?: number | null;
   featured?: boolean;
   inStock?: boolean;
+  includeInactive?: boolean;
+  isActive?: boolean;
   sort?: string | null;
 }
 
@@ -47,12 +49,13 @@ export interface ProductImageInput {
 }
 
 export interface ProductVariantInput {
+  id?: number;
   sku: string;
   name: string;
   attributes?: Record<string, string>;
   price: number;
   stock: number;
-  weightGrams?: number;
+  weightGrams?: number | null;
   imageUrl?: string | null;
 }
 
@@ -68,6 +71,7 @@ export interface CreateProductInput {
   weightGrams?: number;
   imageUrl?: string | null;
   isFeatured?: boolean;
+  isActive?: boolean;
   images?: ProductImageInput[];
   variants?: ProductVariantInput[];
 }
@@ -199,9 +203,11 @@ export async function listProducts(
     description: string | null;
     price: number;
     stock: number;
+    weightGrams: number;
     rating: string | null;
     imageUrl: string | null;
     isFeatured: boolean;
+    isActive: boolean;
     brandId: number;
     categoryId: number;
     brandName: string | null;
@@ -212,6 +218,11 @@ export async function listProducts(
 }> {
   const conditions: SQL[] = [];
 
+  if (filters.isActive !== undefined) {
+    conditions.push(eq(products.isActive, filters.isActive));
+  } else if (!filters.includeInactive) {
+    conditions.push(eq(products.isActive, true));
+  }
   if (filters.q) conditions.push(ilike(products.name, `%${filters.q}%`));
   if (filters.featured) conditions.push(eq(products.isFeatured, true));
   if (filters.inStock) conditions.push(gte(products.stock, 1));
@@ -250,6 +261,7 @@ export async function listProducts(
         rating: products.rating,
         imageUrl: products.imageUrl,
         isFeatured: products.isFeatured,
+        isActive: products.isActive,
         brandId: products.brandId,
         categoryId: products.categoryId,
         brandName: brands.name,
@@ -291,7 +303,10 @@ export async function listProducts(
   };
 }
 
-export async function getProductById(productId: number) {
+export async function getProductById(
+  productId: number,
+  options?: { includeInactive?: boolean }
+) {
   const product = await db.query.products.findFirst({
     where: { id: productId },
     with: {
@@ -306,13 +321,16 @@ export async function getProductById(productId: number) {
     },
   });
 
-  if (!product) {
+  if (!product || (!options?.includeInactive && !product.isActive)) {
     throw new AppError("Produk tidak ditemukan", 404);
   }
   return product;
 }
 
-export async function getProductBySlug(slug: string) {
+export async function getProductBySlug(
+  slug: string,
+  options?: { includeInactive?: boolean }
+) {
   const product = await db.query.products.findFirst({
     where: { slug },
     with: {
@@ -327,17 +345,20 @@ export async function getProductBySlug(slug: string) {
     },
   });
 
-  if (!product) {
+  if (!product || (!options?.includeInactive && !product.isActive)) {
     throw new AppError("Produk tidak ditemukan", 404);
   }
   return product;
 }
 
-export async function getProductByIdOrSlug(idOrSlug: string) {
+export async function getProductByIdOrSlug(
+  idOrSlug: string,
+  options?: { includeInactive?: boolean }
+) {
   if (/^\d+$/.test(idOrSlug)) {
-    return getProductById(parseInt(idOrSlug, 10));
+    return getProductById(parseInt(idOrSlug, 10), options);
   }
-  return getProductBySlug(idOrSlug);
+  return getProductBySlug(idOrSlug, options);
 }
 
 export async function createProduct(input: CreateProductInput) {
@@ -360,6 +381,11 @@ export async function createProduct(input: CreateProductInput) {
       categoryName: input.categoryName,
     });
 
+    const syncedStock =
+      input.variants && input.variants.length > 0
+        ? input.variants.reduce((sum, v) => sum + v.stock, 0)
+        : input.stock;
+
     const [created] = await tx
       .insert(products)
       .values({
@@ -369,10 +395,11 @@ export async function createProduct(input: CreateProductInput) {
         brandId: resolvedBrandId,
         categoryId: resolvedCategoryId,
         price: input.price,
-        stock: input.stock,
+        stock: syncedStock,
         weightGrams: input.weightGrams ?? 500,
         imageUrl: primaryImage,
         isFeatured: input.isFeatured ?? false,
+        isActive: input.isActive ?? true,
       })
       .returning();
 
@@ -397,6 +424,7 @@ export async function createProduct(input: CreateProductInput) {
           attributes: v.attributes ?? {},
           price: v.price,
           stock: v.stock,
+          weightGrams: v.weightGrams ?? null,
           imageUrl: v.imageUrl ?? null,
         }))
       );
@@ -448,9 +476,17 @@ export async function updateProduct(
       .where(eq(productImages.productId, productId));
 
     const existingVariants = await tx
-      .select({ imageUrl: productVariants.imageUrl })
+      .select({
+        id: productVariants.id,
+        sku: productVariants.sku,
+        imageUrl: productVariants.imageUrl,
+      })
       .from(productVariants)
       .where(eq(productVariants.productId, productId));
+
+    if (variants !== undefined && variants.length > 0) {
+      updateSet.stock = variants.reduce((sum, v) => sum + v.stock, 0);
+    }
 
     const [saved] = await tx
       .update(products)
@@ -477,19 +513,75 @@ export async function updateProduct(
     }
 
     if (variants !== undefined) {
-      await tx
-        .delete(productVariants)
-        .where(eq(productVariants.productId, productId));
+      // Upsert variants in-place by id or SKU so existing cart_items & order_items keep their variantId
+      const existingById = new Map(existingVariants.map((ev) => [ev.id, ev]));
+      const existingBySku = new Map(
+        existingVariants.map((ev) => [ev.sku.trim().toLowerCase(), ev])
+      );
 
-      if (variants.length > 0) {
+      const matchedExistingIds = new Set<number>();
+      const toUpdate: Array<{ id: number; data: ProductVariantInput }> = [];
+      const toInsert: ProductVariantInput[] = [];
+
+      for (const v of variants) {
+        const matchById = v.id != null ? existingById.get(v.id) : undefined;
+        const matchBySku = existingBySku.get(v.sku.trim().toLowerCase());
+        const matched =
+          matchById && !matchedExistingIds.has(matchById.id)
+            ? matchById
+            : matchBySku && !matchedExistingIds.has(matchBySku.id)
+              ? matchBySku
+              : undefined;
+
+        if (matched) {
+          matchedExistingIds.add(matched.id);
+          toUpdate.push({ id: matched.id, data: v });
+        } else {
+          toInsert.push(v);
+        }
+      }
+
+      const idsToDelete = existingVariants
+        .filter((ev) => !matchedExistingIds.has(ev.id))
+        .map((ev) => ev.id);
+
+      if (idsToDelete.length > 0) {
+        await tx
+          .delete(productVariants)
+          .where(
+            and(
+              eq(productVariants.productId, productId),
+              inArray(productVariants.id, idsToDelete)
+            )
+          );
+      }
+
+      for (const item of toUpdate) {
+        await tx
+          .update(productVariants)
+          .set({
+            sku: item.data.sku,
+            name: item.data.name,
+            attributes: item.data.attributes ?? {},
+            price: item.data.price,
+            stock: item.data.stock,
+            weightGrams: item.data.weightGrams ?? null,
+            imageUrl: item.data.imageUrl ?? null,
+            updatedAt: new Date(),
+          })
+          .where(eq(productVariants.id, item.id));
+      }
+
+      if (toInsert.length > 0) {
         await tx.insert(productVariants).values(
-          variants.map((v) => ({
+          toInsert.map((v) => ({
             productId,
             sku: v.sku,
             name: v.name,
             attributes: v.attributes ?? {},
             price: v.price,
             stock: v.stock,
+            weightGrams: v.weightGrams ?? null,
             imageUrl: v.imageUrl ?? null,
           }))
         );
@@ -572,6 +664,20 @@ export async function getAvailableStockForCart(
   variantId: number | null,
   requireVariantCheck = false
 ): Promise<number> {
+  const [product] = await executor
+    .select({ stock: products.stock, isActive: products.isActive })
+    .from(products)
+    .where(eq(products.id, productId))
+    .limit(1);
+
+  if (!product) {
+    throw new AppError("Produk tidak ditemukan", 404);
+  }
+
+  if (!product.isActive) {
+    throw new AppError("Produk ini sedang tidak aktif atau diarsipkan", 400);
+  }
+
   if (variantId != null) {
     const [variant] = await executor
       .select({ stock: productVariants.stock })
@@ -588,16 +694,6 @@ export async function getAvailableStockForCart(
       throw new AppError("Varian produk tidak ditemukan", 404);
     }
     return variant.stock;
-  }
-
-  const [product] = await executor
-    .select({ stock: products.stock })
-    .from(products)
-    .where(eq(products.id, productId))
-    .limit(1);
-
-  if (!product) {
-    throw new AppError("Produk tidak ditemukan", 404);
   }
 
   if (requireVariantCheck) {
@@ -632,6 +728,7 @@ export async function getCatalogSnapshotsForCart(
             stock: products.stock,
             weightGrams: products.weightGrams,
             imageUrl: products.imageUrl,
+            isActive: products.isActive,
           })
           .from(products)
           .where(inArray(products.id, uniqueProductIds))
@@ -645,6 +742,7 @@ export async function getCatalogSnapshotsForCart(
             attributes: productVariants.attributes,
             price: productVariants.price,
             stock: productVariants.stock,
+            weightGrams: productVariants.weightGrams,
             imageUrl: productVariants.imageUrl,
           })
           .from(productVariants)
@@ -656,6 +754,48 @@ export async function getCatalogSnapshotsForCart(
     productsById: new Map(productRows.map((p) => [p.id, p])),
     variantsById: new Map(variantRows.map((v) => [v.id, v])),
   };
+}
+
+export async function getProductsByIdsForWishlist(productIds: number[]) {
+  const uniqueIds = Array.from(new Set(productIds));
+  if (uniqueIds.length === 0) return [];
+
+  const rows = await db
+    .select({
+      id: products.id,
+      name: products.name,
+      slug: products.slug,
+      description: products.description,
+      price: products.price,
+      stock: products.stock,
+      rating: products.rating,
+      imageUrl: products.imageUrl,
+      isActive: products.isActive,
+      brandName: brands.name,
+      categoryName: categories.name,
+    })
+    .from(products)
+    .leftJoin(brands, eq(products.brandId, brands.id))
+    .leftJoin(categories, eq(products.categoryId, categories.id))
+    .where(and(inArray(products.id, uniqueIds), eq(products.isActive, true)));
+
+  const variantCounts = await db
+    .select({
+      productId: productVariants.productId,
+      total: count(),
+    })
+    .from(productVariants)
+    .where(inArray(productVariants.productId, uniqueIds))
+    .groupBy(productVariants.productId);
+
+  const variantMap = new Map(
+    variantCounts.map((vc) => [vc.productId, Number(vc.total)])
+  );
+
+  return rows.map((row) => ({
+    ...row,
+    variantCount: variantMap.get(row.id) ?? 0,
+  }));
 }
 
 export async function reserveOrderItemsStock(
@@ -687,6 +827,7 @@ export async function reserveOrderItemsStock(
           name: products.name,
           imageUrl: products.imageUrl,
           weightGrams: products.weightGrams,
+          isActive: products.isActive,
         })
         .from(products)
         .where(eq(products.id, reqItem.productId))
@@ -694,6 +835,12 @@ export async function reserveOrderItemsStock(
 
       if (!parentProduct) {
         throw new AppError("Produk tidak ditemukan", 404);
+      }
+      if (!parentProduct.isActive) {
+        throw new AppError(
+          `Produk "${parentProduct.name}" sedang tidak aktif atau diarsipkan`,
+          400
+        );
       }
 
       // Atomic conditional variant stock deduction prevents overselling under concurrency
@@ -736,9 +883,20 @@ export async function reserveOrderItemsStock(
         );
       }
 
+      // Keep aggregate parent product stock synchronized with variant stock
+      await tx
+        .update(products)
+        .set({
+          stock: sql`GREATEST(${products.stock} - ${reqItem.quantity}, 0)`,
+          updatedAt: new Date(),
+        })
+        .where(eq(products.id, parentProduct.id));
+
       const totalPrice = updatedVariant.price * reqItem.quantity;
       subtotal += totalPrice;
-      totalWeightGrams += (parentProduct.weightGrams ?? 500) * reqItem.quantity;
+      const effectiveWeightGrams =
+        updatedVariant.weightGrams ?? parentProduct.weightGrams ?? 500;
+      totalWeightGrams += effectiveWeightGrams * reqItem.quantity;
 
       preparedItems.push({
         productId: parentProduct.id,
@@ -774,6 +932,7 @@ export async function reserveOrderItemsStock(
         .where(
           and(
             eq(products.id, reqItem.productId),
+            eq(products.isActive, true),
             gte(products.stock, reqItem.quantity)
           )
         )
@@ -781,13 +940,23 @@ export async function reserveOrderItemsStock(
 
       if (!updatedProduct) {
         const [existing] = await tx
-          .select({ name: products.name, stock: products.stock })
+          .select({
+            name: products.name,
+            stock: products.stock,
+            isActive: products.isActive,
+          })
           .from(products)
           .where(eq(products.id, reqItem.productId))
           .limit(1);
 
         if (!existing) {
           throw new AppError("Produk tidak ditemukan", 404);
+        }
+        if (!existing.isActive) {
+          throw new AppError(
+            `Produk "${existing.name}" sedang tidak aktif atau diarsipkan`,
+            400
+          );
         }
         throw new AppError(
           `Stok ${existing.name} tidak mencukupi (tersisa ${existing.stock})`,
@@ -821,6 +990,7 @@ export async function restoreOrderItemsStock(
   items: Array<{
     productId: number;
     variantId: number | null;
+    variantSku?: string | null;
     quantity: number;
   }>
 ): Promise<void> {
@@ -831,13 +1001,49 @@ export async function restoreOrderItemsStock(
 
   for (const item of sortedItems) {
     if (item.variantId != null) {
-      await tx
+      const [restoredVariant] = await tx
         .update(productVariants)
         .set({
           stock: sql`${productVariants.stock} + ${item.quantity}`,
           updatedAt: new Date(),
         })
-        .where(eq(productVariants.id, item.variantId));
+        .where(eq(productVariants.id, item.variantId))
+        .returning({ id: productVariants.id });
+
+      if (restoredVariant) {
+        await tx
+          .update(products)
+          .set({
+            stock: sql`${products.stock} + ${item.quantity}`,
+            updatedAt: new Date(),
+          })
+          .where(eq(products.id, item.productId));
+      }
+    } else if (item.variantSku) {
+      // Fallback match by SKU if variantId was detached earlier
+      const [restoredBySku] = await tx
+        .update(productVariants)
+        .set({
+          stock: sql`${productVariants.stock} + ${item.quantity}`,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(productVariants.productId, item.productId),
+            eq(productVariants.sku, item.variantSku)
+          )
+        )
+        .returning({ id: productVariants.id });
+
+      if (restoredBySku) {
+        await tx
+          .update(products)
+          .set({
+            stock: sql`${products.stock} + ${item.quantity}`,
+            updatedAt: new Date(),
+          })
+          .where(eq(products.id, item.productId));
+      }
     } else {
       await tx
         .update(products)
@@ -872,10 +1078,13 @@ export async function getCatalogAnalytics() {
     [lowStockCount],
     lowStockProducts,
   ] = await Promise.all([
-    db.select({ total: count() }).from(products),
+    db.select({ total: count() }).from(products).where(eq(products.isActive, true)),
     db.select({ total: count() }).from(categories),
     db.select({ total: count() }).from(brands),
-    db.select({ total: count() }).from(products).where(lte(products.stock, 5)),
+    db
+      .select({ total: count() })
+      .from(products)
+      .where(and(eq(products.isActive, true), lte(products.stock, 5))),
     db
       .select({
         id: products.id,
@@ -885,7 +1094,7 @@ export async function getCatalogAnalytics() {
         imageUrl: products.imageUrl,
       })
       .from(products)
-      .where(lte(products.stock, 5))
+      .where(and(eq(products.isActive, true), lte(products.stock, 5)))
       .orderBy(products.stock, desc(products.updatedAt))
       .limit(5),
   ]);

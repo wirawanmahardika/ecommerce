@@ -165,9 +165,17 @@ export default function LoginPage() {
             </fieldset>
 
             <fieldset className="fieldset">
-              <legend className="fieldset-legend text-xs font-bold">
-                Password
-              </legend>
+              <div className="flex items-center justify-between">
+                <legend className="fieldset-legend text-xs font-bold">
+                  Password
+                </legend>
+                <Link
+                  href="/forgot-password"
+                  className="text-xs font-semibold text-primary hover:underline"
+                >
+                  Lupa password?
+                </Link>
+              </div>
               <label className="input input-bordered flex h-11.5 w-full items-center gap-2.5 rounded-xl bg-base-200/45 focus-within:bg-base-100">
                 <Lock className="h-4 w-4 shrink-0 text-base-content/45" />
                 <input

@@ -10,6 +10,7 @@ import {
   DollarSign,
   Package,
   Plus,
+  RotateCcw,
   ShoppingBag,
   TrendingUp,
   Users,
@@ -23,6 +24,10 @@ interface StatsData {
   categories: number;
   brands: number;
   orders: number;
+  grossRevenue?: number;
+  refundedTotal?: number;
+  refundedCount?: number;
+  pendingReturnsCount?: number;
   revenue: number;
   avgOrderValue: number;
   pendingOrders: number;
@@ -71,9 +76,12 @@ export default function AdminOverviewPage() {
 
   const cards = [
     {
-      label: "Total Pendapatan",
+      label: "Pendapatan Bersih",
       value: formatCurrency(stats?.revenue ?? 0),
-      sub: `Rata-rata ${formatCurrency(stats?.avgOrderValue ?? 0)} / pesanan`,
+      sub:
+        (stats?.refundedTotal ?? 0) > 0
+          ? `Refund: -${formatCurrency(stats?.refundedTotal ?? 0)} (${stats?.refundedCount ?? 0} kasus)`
+          : `Rata-rata ${formatCurrency(stats?.avgOrderValue ?? 0)} / pesanan`,
       icon: DollarSign,
       color: "bg-success/12 text-success",
       href: "/admin/orders",
@@ -150,8 +158,10 @@ export default function AdminOverviewPage() {
 
       {/* Actionable Operational Alerts */}
       {!loading &&
-        ((stats?.pendingOrders ?? 0) > 0 || (stats?.lowStockCount ?? 0) > 0) && (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        ((stats?.pendingOrders ?? 0) > 0 ||
+          (stats?.pendingReturnsCount ?? 0) > 0 ||
+          (stats?.lowStockCount ?? 0) > 0) && (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             {(stats?.pendingOrders ?? 0) > 0 && (
               <Link
                 href="/admin/orders"
@@ -171,6 +181,28 @@ export default function AdminOverviewPage() {
                   </div>
                 </div>
                 <ArrowRight className="h-4 w-4 shrink-0 text-warning transition group-hover:translate-x-1" />
+              </Link>
+            )}
+
+            {(stats?.pendingReturnsCount ?? 0) > 0 && (
+              <Link
+                href="/admin/orders"
+                className="group flex items-center justify-between gap-3 rounded-2xl border border-info/35 bg-info/10 px-4 py-3.5 text-sm transition hover:bg-info/15"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-info/20 text-info">
+                    <RotateCcw className="h-4.5 w-4.5" />
+                  </div>
+                  <div>
+                    <span className="font-extrabold text-base-content">
+                      {stats?.pendingReturnsCount} pengajuan retur aktif
+                    </span>
+                    <p className="text-xs text-base-content/65">
+                      Tinjau retur barang &amp; proses refund pembeli
+                    </p>
+                  </div>
+                </div>
+                <ArrowRight className="h-4 w-4 shrink-0 text-info transition group-hover:translate-x-1" />
               </Link>
             )}
 

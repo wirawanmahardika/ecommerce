@@ -1,11 +1,33 @@
 import { NextRequest } from "next/server";
 import { requireAdmin, requireAnyActor } from "@/src/modules/auth";
 import {
-  deleteOrder,
+  archiveOrder,
+  getOrderDetailForActor,
   updateOrderStatus,
   updateOrderStatusSchema,
 } from "@/src/modules/orders";
 import { fail, handleApiError, ok } from "@/src/shared/lib/response";
+
+export async function GET(
+  _req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await requireAnyActor();
+  if (auth.error) return auth.error;
+
+  try {
+    const { id } = await context.params;
+    const orderId = parseInt(id, 10);
+    if (Number.isNaN(orderId)) {
+      return fail("ID pesanan tidak valid", 400);
+    }
+
+    const order = await getOrderDetailForActor(orderId, auth.user);
+    return ok(order);
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
 
 export async function PATCH(
   req: NextRequest,
@@ -58,8 +80,13 @@ export async function DELETE(
       return fail("ID pesanan tidak valid", 400);
     }
 
-    const deleted = await deleteOrder(orderId);
-    return ok(deleted, "Pesanan berhasil dihapus");
+    const archived = await archiveOrder(orderId);
+    return ok(
+      archived,
+      archived.isArchived
+        ? "Pesanan berhasil diarsipkan"
+        : "Pesanan berhasil dipulihkan dari arsip"
+    );
   } catch (err) {
     return handleApiError(err);
   }

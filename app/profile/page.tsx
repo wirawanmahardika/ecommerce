@@ -12,6 +12,9 @@ import {
   Copy,
   CreditCard,
   ExternalLink,
+  FileText,
+  Heart,
+  KeyRound,
   Mail,
   MapPin,
   MessageSquarePlus,
@@ -52,7 +55,21 @@ interface UserProfile {
   username: string;
   email: string;
   avatarUrl?: string | null;
+  emailValidated?: boolean;
   role?: string;
+}
+
+interface WishlistItemRow {
+  wishlistId: number;
+  id: number;
+  name: string;
+  slug: string;
+  price: number;
+  stock: number;
+  imageUrl: string | null;
+  brandName?: string | null;
+  categoryName?: string | null;
+  variantCount?: number;
 }
 
 interface SavedAddress {
@@ -84,13 +101,30 @@ interface OrderReviewSummary {
   comment: string | null;
 }
 
+interface OrderReturnItemRow {
+  orderItemId: number;
+  productId: number;
+  productName: string;
+  variantName?: string | null;
+  quantity: number;
+  unitPrice: number;
+  refundSubtotal: number;
+}
+
 interface OrderReturnSummary {
   id: number;
   type: "return_refund" | "refund_only";
   reason: string;
   description: string;
   evidenceUrl?: string | null;
+  items?: OrderReturnItemRow[] | null;
   refundAmount: number;
+  returnCourier?: string | null;
+  returnTrackingNumber?: string | null;
+  refundBankName?: string | null;
+  refundAccountNumber?: string | null;
+  refundAccountHolder?: string | null;
+  stockRestored?: boolean;
   status: "requested" | "approved" | "rejected" | "refunded";
   adminNote?: string | null;
   createdAt: string;
@@ -106,8 +140,11 @@ interface OrderRow {
   paymentNote?: string | null;
   voucherCode?: string | null;
   discountAmount?: number;
+  subtotal?: number;
+  shippingFee?: number;
   totalAmount: number;
   shippingAddress: string;
+  buyerNote?: string | null;
   shippingServiceLabel?: string | null;
   shippingWeightGrams?: number;
   courier?: string | null;
@@ -120,6 +157,7 @@ interface OrderRow {
     variantName?: string | null;
     variantSku?: string | null;
     quantity: number;
+    unitPrice?: number;
     totalPrice: number;
     product?: { name: string; imageUrl: string | null } | null;
   }>;
@@ -128,7 +166,7 @@ interface OrderRow {
   returnRequest?: OrderReturnSummary | null;
 }
 
-type MemberTab = "orders" | "addresses" | "account";
+type MemberTab = "orders" | "wishlist" | "addresses" | "account";
 type OrderFilter =
   | "all"
   | "need_payment"
@@ -175,11 +213,43 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
 
   const [user, setUser] = useState<UserProfile | null>(null);
   const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [wishlist, setWishlist] = useState<WishlistItemRow[]>([]);
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
   const [uploadingOrderId, setUploadingOrderId] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState<string | null>(null);
+
+  const [cancelOrderTarget, setCancelOrderTarget] = useState<OrderRow | null>(
+    null
+  );
+  const [cancellingOrder, setCancellingOrder] = useState(false);
+
+  const [returnItemQtyMap, setReturnItemQtyMap] = useState<
+    Record<number, number>
+  >({});
+  const [refundBankName, setRefundBankName] = useState("");
+  const [refundAccountNumber, setRefundAccountNumber] = useState("");
+  const [refundAccountHolder, setRefundAccountHolder] = useState("");
+  const [trackingDraftByOrder, setTrackingDraftByOrder] = useState<
+    Record<number, { courier: string; resi: string }>
+  >({});
+  const [savingReturnTrackingId, setSavingReturnTrackingId] = useState<
+    number | null
+  >(null);
+
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: "",
+    newPassword: "",
+    confirmPassword: "",
+  });
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordMsg, setPasswordMsg] = useState<{
+    tone: "success" | "error";
+    text: string;
+  } | null>(null);
+  const [sendingVerification, setSendingVerification] = useState(false);
+  const [devVerifyUrl, setDevVerifyUrl] = useState<string | null>(null);
 
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [profileForm, setProfileForm] = useState({
@@ -230,9 +300,10 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
         }
         setUser(meJson.data);
 
-        const [ordRes, addrRes] = await Promise.all([
+        const [ordRes, addrRes, wishRes] = await Promise.all([
           fetch("/api/orders"),
           fetch("/api/addresses"),
+          fetch("/api/wishlist"),
         ]);
         if (ordRes.ok) {
           const ordJson = await ordRes.json();
@@ -241,6 +312,10 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
         if (addrRes.ok) {
           const addrJson = await addrRes.json();
           setAddresses(addrJson.data ?? []);
+        }
+        if (wishRes.ok) {
+          const wishJson = await wishRes.json();
+          setWishlist(wishJson.data ?? []);
         }
       })
       .finally(() => {
@@ -306,6 +381,133 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
     if (res.ok) {
       setMsg(`Pesanan #${orderId} telah dikonfirmasi selesai!`);
       loadProfile();
+    }
+  };
+
+  const handleSelfCancelOrder = async () => {
+    if (!cancelOrderTarget) return;
+    setCancellingOrder(true);
+    setMsg(null);
+    try {
+      const res = await fetch(`/api/orders/${cancelOrderTarget.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "cancelled" }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setMsg(json.message ?? "Gagal membatalkan pesanan");
+        return;
+      }
+      setMsg(
+        `Pesanan #${cancelOrderTarget.id} berhasil dibatalkan. Stok produk dan kuota voucher dikembalikan.`
+      );
+      setCancelOrderTarget(null);
+      loadProfile();
+    } finally {
+      setCancellingOrder(false);
+    }
+  };
+
+  const handleSubmitReturnTracking = async (orderId: number) => {
+    const draft = trackingDraftByOrder[orderId];
+    const returnCourier = (draft?.courier ?? "JNE").trim();
+    const returnTrackingNumber = (draft?.resi ?? "").trim();
+    if (returnTrackingNumber.length < 3) {
+      setMsg("Masukkan nomor resi pengembalian minimal 3 karakter");
+      return;
+    }
+    setSavingReturnTrackingId(orderId);
+    setMsg(null);
+    try {
+      const res = await fetch(`/api/orders/${orderId}/return`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ returnCourier, returnTrackingNumber }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setMsg(json.message ?? "Gagal menyimpan nomor resi retur");
+        return;
+      }
+      setMsg(`Nomor resi pengembalian untuk pesanan #${orderId} tersimpan.`);
+      loadProfile();
+    } finally {
+      setSavingReturnTrackingId(null);
+    }
+  };
+
+  const handleRemoveWishlist = async (productId: number) => {
+    const res = await fetch(`/api/wishlist?productId=${productId}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      setWishlist((prev) => prev.filter((item) => item.id !== productId));
+      setMsg("Produk dihapus dari wishlist");
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordMsg(null);
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setPasswordMsg({
+        tone: "error",
+        text: "Konfirmasi password baru tidak cocok",
+      });
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      const res = await fetch("/api/auth/password/change", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword: passwordForm.currentPassword,
+          newPassword: passwordForm.newPassword,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setPasswordMsg({
+          tone: "error",
+          text: json.message ?? "Gagal mengubah password",
+        });
+        return;
+      }
+      setPasswordMsg({
+        tone: "success",
+        text: "Password berhasil diperbarui!",
+      });
+      setPasswordForm({
+        currentPassword: "",
+        newPassword: "",
+        confirmPassword: "",
+      });
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
+  const handleRequestEmailVerification = async () => {
+    setSendingVerification(true);
+    setDevVerifyUrl(null);
+    setMsg(null);
+    try {
+      const res = await fetch("/api/auth/email/send-verification", {
+        method: "POST",
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setMsg(json.message ?? "Gagal mengirim tautan verifikasi email");
+        return;
+      }
+      setMsg(json.message ?? "Tautan verifikasi email berhasil dibuat");
+      if (json.data?.devActionUrl) {
+        setDevVerifyUrl(json.data.devActionUrl);
+      }
+    } finally {
+      setSendingVerification(false);
     }
   };
 
@@ -699,6 +901,19 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
                       {needPaymentCount}
                     </span>
                   )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("wishlist")}
+                  className={`inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition sm:text-sm ${
+                    activeTab === "wishlist"
+                      ? "bg-primary text-primary-content shadow-sm"
+                      : "bg-neutral-content/8 text-neutral-content/75 hover:bg-neutral-content/15 hover:text-neutral-content"
+                  }`}
+                >
+                  <Heart className="h-4 w-4" />
+                  Wishlist ({wishlist.length})
                 </button>
 
                 <button
@@ -1261,11 +1476,144 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
                                 <p className="mt-0.5 text-base-content/70">
                                   {order.returnRequest.description}
                                 </p>
+                                {order.returnRequest.items &&
+                                  order.returnRequest.items.length > 0 && (
+                                    <div className="mt-2 rounded-xl bg-base-100/70 p-2.5 space-y-1">
+                                      <p className="text-[11px] font-bold text-base-content/70">
+                                        Item Diajukan Retur (Estimasi Refund:{" "}
+                                        <span className="text-primary">
+                                          {formatCurrency(
+                                            order.returnRequest.refundAmount
+                                          )}
+                                        </span>
+                                        ):
+                                      </p>
+                                      {order.returnRequest.items.map((ri) => (
+                                        <p
+                                          key={ri.orderItemId}
+                                          className="text-[11px] text-base-content/75"
+                                        >
+                                          • {ri.productName}
+                                          {ri.variantName
+                                            ? ` (${ri.variantName})`
+                                            : ""}{" "}
+                                          &times; {ri.quantity}
+                                        </p>
+                                      ))}
+                                    </div>
+                                  )}
+                                {order.returnRequest.refundBankName && (
+                                  <p className="mt-1.5 text-base-content/80">
+                                    Rekening Refund:{" "}
+                                    <strong>
+                                      {order.returnRequest.refundBankName} -{" "}
+                                      {order.returnRequest.refundAccountNumber}
+                                      {order.returnRequest.refundAccountHolder
+                                        ? ` a.n. ${order.returnRequest.refundAccountHolder}`
+                                        : ""}
+                                    </strong>
+                                  </p>
+                                )}
+                                {order.returnRequest.returnTrackingNumber && (
+                                  <p className="mt-1.5 text-base-content/85">
+                                    Resi Pengembalian:{" "}
+                                    <strong>
+                                      {order.returnRequest.returnCourier} •{" "}
+                                      {order.returnRequest.returnTrackingNumber}
+                                    </strong>
+                                  </p>
+                                )}
                                 {order.returnRequest.adminNote && (
                                   <p className="mt-1.5 font-semibold text-base-content/85">
                                     Catatan Toko: {order.returnRequest.adminNote}
                                   </p>
                                 )}
+                                {order.returnRequest.type === "return_refund" &&
+                                  order.returnRequest.status === "approved" && (
+                                    <div className="mt-3 space-y-2 rounded-xl border border-info/30 bg-base-100 p-3">
+                                      <p className="font-bold text-info">
+                                        Kirim balik barang retur &amp; masukkan
+                                        nomor resi:
+                                      </p>
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <select
+                                          value={
+                                            trackingDraftByOrder[order.id]
+                                              ?.courier ??
+                                            order.returnRequest.returnCourier ??
+                                            "JNE"
+                                          }
+                                          onChange={(e) =>
+                                            setTrackingDraftByOrder((prev) => ({
+                                              ...prev,
+                                              [order.id]: {
+                                                courier: e.target.value,
+                                                resi:
+                                                  prev[order.id]?.resi ??
+                                                  order.returnRequest
+                                                    ?.returnTrackingNumber ??
+                                                  "",
+                                              },
+                                            }))
+                                          }
+                                          className="select select-bordered select-xs"
+                                        >
+                                          <option value="JNE">JNE</option>
+                                          <option value="J&T Express">
+                                            J&amp;T Express
+                                          </option>
+                                          <option value="SiCepat">
+                                            SiCepat
+                                          </option>
+                                          <option value="AnterAja">
+                                            AnterAja
+                                          </option>
+                                          <option value="Pos Indonesia">
+                                            Pos Indonesia
+                                          </option>
+                                        </select>
+                                        <input
+                                          type="text"
+                                          value={
+                                            trackingDraftByOrder[order.id]
+                                              ?.resi ??
+                                            order.returnRequest
+                                              .returnTrackingNumber ??
+                                            ""
+                                          }
+                                          onChange={(e) =>
+                                            setTrackingDraftByOrder((prev) => ({
+                                              ...prev,
+                                              [order.id]: {
+                                                courier:
+                                                  prev[order.id]?.courier ??
+                                                  order.returnRequest
+                                                    ?.returnCourier ??
+                                                  "JNE",
+                                                resi: e.target.value,
+                                              },
+                                            }))
+                                          }
+                                          placeholder="Nomor resi pengembalian..."
+                                          className="input input-bordered input-xs flex-1 font-mono"
+                                        />
+                                        <button
+                                          type="button"
+                                          disabled={
+                                            savingReturnTrackingId === order.id
+                                          }
+                                          onClick={() =>
+                                            handleSubmitReturnTracking(order.id)
+                                          }
+                                          className="btn btn-info btn-xs font-bold"
+                                        >
+                                          {savingReturnTrackingId === order.id
+                                            ? "Menyimpan..."
+                                            : "Simpan Resi"}
+                                        </button>
+                                      </div>
+                                    </div>
+                                  )}
                                 {order.returnRequest.evidenceUrl && (
                                   <a
                                     href={order.returnRequest.evidenceUrl}
@@ -1311,6 +1659,15 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
                                 </details>
                               )}
 
+                            {order.buyerNote && (
+                              <div className="rounded-2xl border border-base-200 bg-base-200/40 px-4 py-2.5 text-xs text-base-content/75">
+                                <span className="font-bold text-base-content">
+                                  Catatan Pembeli:
+                                </span>{" "}
+                                {order.buyerNote}
+                              </div>
+                            )}
+
                             {/* Order Card Footer */}
                             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-base-200 pt-3.5">
                               <p className="flex max-w-xl items-start gap-1.5 text-xs text-base-content/60">
@@ -1318,7 +1675,7 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
                                 <span>{order.shippingAddress}</span>
                               </p>
 
-                              <div className="ml-auto flex items-center gap-3">
+                              <div className="ml-auto flex flex-wrap items-center gap-3">
                                 <div className="text-right">
                                   <span className="block text-[10px] font-bold uppercase tracking-wider text-base-content/50">
                                     Total Pesanan
@@ -1329,6 +1686,31 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
                                 </div>
 
                                 <div className="flex flex-wrap items-center gap-2">
+                                  <Link
+                                    href={`/orders/${order.id}/invoice`}
+                                    target="_blank"
+                                    className="btn btn-ghost btn-sm gap-1.5 rounded-full border border-base-300 px-3 font-bold"
+                                  >
+                                    <FileText className="h-3.5 w-3.5" />
+                                    Invoice
+                                  </Link>
+
+                                  {order.status === "pending" &&
+                                    (order.paymentMethod === "cod" ||
+                                      order.paymentStatus === "unpaid" ||
+                                      order.paymentStatus === "rejected") && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setCancelOrderTarget(order)
+                                        }
+                                        className="btn btn-outline btn-error btn-sm gap-1.5 rounded-full px-3.5 font-bold"
+                                      >
+                                        <XCircle className="h-3.5 w-3.5" />
+                                        Batalkan
+                                      </button>
+                                    )}
+
                                   {(order.status === "delivered" ||
                                     order.status === "completed") &&
                                     !order.returnRequest && (
@@ -1343,6 +1725,17 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
                                           setReturnDescription("");
                                           setReturnEvidenceUrl(null);
                                           setReturnError(null);
+                                          setRefundBankName("");
+                                          setRefundAccountNumber("");
+                                          setRefundAccountHolder(
+                                            user?.fullname ?? ""
+                                          );
+                                          const initMap: Record<number, number> =
+                                            {};
+                                          for (const it of order.items) {
+                                            initMap[it.id] = it.quantity;
+                                          }
+                                          setReturnItemQtyMap(initMap);
                                         }}
                                         className="btn btn-outline btn-sm gap-1.5 rounded-full border-base-300 px-3.5 font-bold"
                                       >
@@ -1370,6 +1763,97 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
                         </article>
                       );
                     })}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* TAB 1.5: WISHLIST */}
+            {activeTab === "wishlist" && (
+              <section className="rounded-3xl border border-base-300/85 bg-base-100 p-6 shadow-xs sm:p-8">
+                <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-base-200 pb-4">
+                  <div>
+                    <h2 className="text-lg font-extrabold">
+                      Wishlist Produk Tersimpan
+                    </h2>
+                    <p className="text-xs text-base-content/60">
+                      Produk favorit yang Anda simpan untuk dibeli nanti
+                    </p>
+                  </div>
+                  <Link
+                    href="/toko"
+                    className="btn btn-outline btn-sm rounded-full border-base-300 px-4 font-bold"
+                  >
+                    Jelajahi Katalog
+                  </Link>
+                </div>
+
+                {wishlist.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-base-300 py-16 text-center">
+                    <Heart className="mb-2 h-9 w-9 text-base-content/25" />
+                    <p className="text-sm font-bold">
+                      Belum ada produk di wishlist
+                    </p>
+                    <p className="mt-1 max-w-sm text-xs text-base-content/60">
+                      Klik ikon hati pada produk di katalog untuk menyimpannya di
+                      sini.
+                    </p>
+                    <Link
+                      href="/toko"
+                      className="btn btn-primary btn-sm mt-4 rounded-full px-5 font-bold"
+                    >
+                      Mulai Belanja
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {wishlist.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-center gap-3.5 rounded-2xl border border-base-300 p-3.5 transition hover:border-primary/40"
+                      >
+                        <Link
+                          href={`/toko/${item.slug || item.id}`}
+                          className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-base-200 bg-base-200/70 p-2"
+                        >
+                          {item.imageUrl ? (
+                            <img
+                              src={item.imageUrl}
+                              alt={item.name}
+                              className="max-h-full max-w-full object-contain"
+                            />
+                          ) : (
+                            <Package className="h-7 w-7 text-base-content/25" />
+                          )}
+                        </Link>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <Link
+                            href={`/toko/${item.slug || item.id}`}
+                            className="line-clamp-2 text-sm font-bold hover:text-primary"
+                          >
+                            {item.name}
+                          </Link>
+                          <p className="text-sm font-extrabold text-primary tabular-nums">
+                            {formatCurrency(item.price)}
+                          </p>
+                          <div className="flex items-center gap-2 pt-0.5">
+                            <Link
+                              href={`/toko/${item.slug || item.id}`}
+                              className="btn btn-primary btn-xs rounded-full font-bold"
+                            >
+                              Lihat Produk
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveWishlist(item.id)}
+                              className="btn btn-ghost btn-xs rounded-full text-error"
+                            >
+                              Hapus
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </section>
@@ -1501,53 +1985,190 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
 
             {/* TAB 3: ACCOUNT DETAILS */}
             {activeTab === "account" && (
-              <section className="rounded-3xl border border-base-300/85 bg-base-100 p-6 shadow-xs sm:p-8">
-                <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-base-200 pb-4">
-                  <div>
-                    <h2 className="text-lg font-extrabold">Informasi Akun</h2>
-                    <p className="text-xs text-base-content/60">
-                      Identitas profil yang digunakan untuk pemesanan dan ulasan
-                      produk
-                    </p>
+              <div className="space-y-6">
+                <section className="rounded-3xl border border-base-300/85 bg-base-100 p-6 shadow-xs sm:p-8">
+                  <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-base-200 pb-4">
+                    <div>
+                      <h2 className="text-lg font-extrabold">Informasi Akun</h2>
+                      <p className="text-xs text-base-content/60">
+                        Identitas profil yang digunakan untuk pemesanan dan
+                        ulasan produk
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={openEditProfileModal}
+                      className="btn btn-primary btn-sm rounded-full px-4 font-bold"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Ubah Data Profil
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={openEditProfileModal}
-                    className="btn btn-primary btn-sm rounded-full px-4 font-bold"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                    Ubah Data Profil
-                  </button>
-                </div>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                  <div className="rounded-2xl bg-base-200/60 p-4">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-base-content/50">
-                      Nama Lengkap
-                    </span>
-                    <p className="mt-1 text-sm font-extrabold">
-                      {user.fullname}
-                    </p>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div className="rounded-2xl bg-base-200/60 p-4">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-base-content/50">
+                        Nama Lengkap
+                      </span>
+                      <p className="mt-1 text-sm font-extrabold">
+                        {user.fullname}
+                      </p>
+                    </div>
+                    <div className="rounded-2xl bg-base-200/60 p-4">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-base-content/50">
+                        Username
+                      </span>
+                      <p className="mt-1 text-sm font-extrabold">
+                        @{user.username}
+                      </p>
+                    </div>
+                    <div className="rounded-2xl bg-base-200/60 p-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-base-content/50">
+                          Alamat Email
+                        </span>
+                        <span
+                          className={`badge badge-xs font-bold ${
+                            user.emailValidated
+                              ? "badge-soft badge-success"
+                              : "badge-soft badge-warning"
+                          }`}
+                        >
+                          {user.emailValidated
+                            ? "Terverifikasi"
+                            : "Belum Verifikasi"}
+                        </span>
+                      </div>
+                      <p className="mt-1 flex items-center gap-1.5 truncate text-sm font-extrabold">
+                        <Mail className="h-3.5 w-3.5 shrink-0 text-primary" />
+                        <span className="truncate">{user.email}</span>
+                      </p>
+                      {!user.emailValidated && (
+                        <div className="mt-2.5 space-y-1.5">
+                          <button
+                            type="button"
+                            disabled={sendingVerification}
+                            onClick={handleRequestEmailVerification}
+                            className="btn btn-outline btn-primary btn-xs rounded-full font-bold"
+                          >
+                            {sendingVerification
+                              ? "Mengirim..."
+                              : "Verifikasi Email"}
+                          </button>
+                          {devVerifyUrl && (
+                            <p className="text-[11px]">
+                              <Link
+                                href={devVerifyUrl}
+                                className="link link-primary font-bold"
+                              >
+                                Buka tautan verifikasi (Dev) &rarr;
+                              </Link>
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <div className="rounded-2xl bg-base-200/60 p-4">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-base-content/50">
-                      Username
-                    </span>
-                    <p className="mt-1 text-sm font-extrabold">
-                      @{user.username}
-                    </p>
+                </section>
+
+                <section className="rounded-3xl border border-base-300/85 bg-base-100 p-6 shadow-xs sm:p-8">
+                  <div className="mb-5 flex items-center gap-2.5 border-b border-base-200 pb-4">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                      <KeyRound className="h-4.5 w-4.5" />
+                    </div>
+                    <div>
+                      <h2 className="text-lg font-extrabold">Ubah Password</h2>
+                      <p className="text-xs text-base-content/60">
+                        Gunakan password kuat minimal 8 karakter dengan huruf
+                        besar dan angka
+                      </p>
+                    </div>
                   </div>
-                  <div className="rounded-2xl bg-base-200/60 p-4">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-base-content/50">
-                      Alamat Email
-                    </span>
-                    <p className="mt-1 flex items-center gap-1.5 truncate text-sm font-extrabold">
-                      <Mail className="h-3.5 w-3.5 shrink-0 text-primary" />
-                      <span className="truncate">{user.email}</span>
-                    </p>
-                  </div>
-                </div>
-              </section>
+
+                  {passwordMsg && (
+                    <div
+                      className={`alert alert-soft mb-4 rounded-2xl text-xs font-semibold ${
+                        passwordMsg.tone === "success"
+                          ? "alert-success"
+                          : "alert-error"
+                      }`}
+                    >
+                      <span>{passwordMsg.text}</span>
+                    </div>
+                  )}
+
+                  <form
+                    onSubmit={handleChangePassword}
+                    className="grid grid-cols-1 gap-4 sm:grid-cols-3"
+                  >
+                    <fieldset className="fieldset">
+                      <legend className="fieldset-legend text-xs font-bold">
+                        Password Saat Ini
+                      </legend>
+                      <input
+                        type="password"
+                        required
+                        value={passwordForm.currentPassword}
+                        onChange={(e) =>
+                          setPasswordForm({
+                            ...passwordForm,
+                            currentPassword: e.target.value,
+                          })
+                        }
+                        placeholder="••••••••"
+                        className="input input-bordered input-sm w-full rounded-xl"
+                      />
+                    </fieldset>
+                    <fieldset className="fieldset">
+                      <legend className="fieldset-legend text-xs font-bold">
+                        Password Baru
+                      </legend>
+                      <input
+                        type="password"
+                        required
+                        minLength={8}
+                        value={passwordForm.newPassword}
+                        onChange={(e) =>
+                          setPasswordForm({
+                            ...passwordForm,
+                            newPassword: e.target.value,
+                          })
+                        }
+                        placeholder="Min 8 karakter, A-Z & 0-9"
+                        className="input input-bordered input-sm w-full rounded-xl"
+                      />
+                    </fieldset>
+                    <fieldset className="fieldset">
+                      <legend className="fieldset-legend text-xs font-bold">
+                        Konfirmasi Password Baru
+                      </legend>
+                      <input
+                        type="password"
+                        required
+                        minLength={8}
+                        value={passwordForm.confirmPassword}
+                        onChange={(e) =>
+                          setPasswordForm({
+                            ...passwordForm,
+                            confirmPassword: e.target.value,
+                          })
+                        }
+                        placeholder="Ketik ulang password baru"
+                        className="input input-bordered input-sm w-full rounded-xl"
+                      />
+                    </fieldset>
+                    <div className="sm:col-span-3">
+                      <button
+                        type="submit"
+                        disabled={savingPassword}
+                        className="btn btn-primary btn-sm rounded-full px-5 font-bold"
+                      >
+                        {savingPassword ? "Menyimpan..." : "Simpan Password Baru"}
+                      </button>
+                    </div>
+                  </form>
+                </section>
+              </div>
             )}
           </div>
         )}
@@ -2048,9 +2669,46 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
         </div>
       )}
 
-      {returnTarget && (
+      {/* Customer Self-Cancel Confirmation Modal */}
+      {cancelOrderTarget && (
         <div className="modal modal-open">
           <div className="modal-box max-w-md rounded-3xl p-6">
+            <h3 className="text-lg font-extrabold">
+              Batalkan Pesanan #{cancelOrderTarget.id}?
+            </h3>
+            <p className="mt-2 text-sm text-base-content/70">
+              Pesanan akan dibatalkan dan tidak dapat dikembalikan. Stok produk
+              serta kuota voucher (jika ada) akan dipulihkan otomatis.
+            </p>
+            <div className="modal-action">
+              <button
+                type="button"
+                disabled={cancellingOrder}
+                onClick={() => setCancelOrderTarget(null)}
+                className="btn btn-ghost btn-sm rounded-full"
+              >
+                Kembali
+              </button>
+              <button
+                type="button"
+                disabled={cancellingOrder}
+                onClick={handleSelfCancelOrder}
+                className="btn btn-error btn-sm rounded-full px-5 font-bold"
+              >
+                {cancellingOrder ? "Membatalkan..." : "Ya, Batalkan Pesanan"}
+              </button>
+            </div>
+          </div>
+          <div
+            className="modal-backdrop bg-neutral/50 backdrop-blur-xs"
+            onClick={() => !cancellingOrder && setCancelOrderTarget(null)}
+          />
+        </div>
+      )}
+
+      {returnTarget && (
+        <div className="modal modal-open">
+          <div className="modal-box max-h-[90vh] max-w-lg overflow-y-auto rounded-3xl p-6">
             <div className="flex items-center justify-between border-b border-base-200 pb-3">
               <div>
                 <h3 className="text-base font-extrabold">
@@ -2077,6 +2735,18 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
               onSubmit={async (e) => {
                 e.preventDefault();
                 setReturnError(null);
+                const selectedReturnItems = Object.entries(returnItemQtyMap)
+                  .filter(([, qty]) => qty > 0)
+                  .map(([orderItemId, quantity]) => ({
+                    orderItemId: Number(orderItemId),
+                    quantity,
+                  }));
+                if (selectedReturnItems.length === 0) {
+                  setReturnError(
+                    "Pilih minimal 1 item produk untuk diajukan retur/refund"
+                  );
+                  return;
+                }
                 if (returnDescription.trim().length < 10) {
                   setReturnError("Jelaskan kendala minimal 10 karakter");
                   return;
@@ -2093,6 +2763,10 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
                         reason: returnReason,
                         description: returnDescription.trim(),
                         evidenceUrl: returnEvidenceUrl,
+                        items: selectedReturnItems,
+                        refundBankName: refundBankName.trim() || null,
+                        refundAccountNumber: refundAccountNumber.trim() || null,
+                        refundAccountHolder: refundAccountHolder.trim() || null,
                       }),
                     }
                   );
@@ -2115,6 +2789,79 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
                 }
               }}
             >
+              {/* Partial Item Selector */}
+              <div className="space-y-2 rounded-2xl border border-base-300 bg-base-200/40 p-3">
+                <span className="block text-xs font-bold text-base-content">
+                  Pilih Item &amp; Jumlah yang Diajukan Retur
+                </span>
+                <div className="space-y-2">
+                  {returnTarget.items.map((item) => {
+                    const qty = returnItemQtyMap[item.id] ?? 0;
+                    const checked = qty > 0;
+                    const displayName =
+                      item.productName || item.product?.name || "Produk";
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between gap-2 rounded-xl bg-base-100 p-2.5 text-xs"
+                      >
+                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) =>
+                              setReturnItemQtyMap((prev) => ({
+                                ...prev,
+                                [item.id]: e.target.checked ? item.quantity : 0,
+                              }))
+                            }
+                            className="checkbox checkbox-primary checkbox-xs"
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate font-bold">{displayName}</p>
+                            {item.variantName && (
+                              <p className="text-[11px] text-primary">
+                                {item.variantName}
+                              </p>
+                            )}
+                          </div>
+                        </label>
+                        {checked && (
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[11px] text-base-content/60">
+                              Qty:
+                            </span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={item.quantity}
+                              value={qty}
+                              onChange={(e) => {
+                                const val = Math.max(
+                                  1,
+                                  Math.min(
+                                    item.quantity,
+                                    Number(e.target.value) || 1
+                                  )
+                                );
+                                setReturnItemQtyMap((prev) => ({
+                                  ...prev,
+                                  [item.id]: val,
+                                }));
+                              }}
+                              className="input input-bordered input-xs w-14 text-center font-bold"
+                            />
+                            <span className="text-[11px] text-base-content/50">
+                              / {item.quantity}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
               <fieldset className="fieldset">
                 <legend className="fieldset-legend text-xs font-bold">
                   Jenis Pengajuan
@@ -2175,6 +2922,35 @@ function ProfileMemberContent({ initialTab }: { initialTab: MemberTab }) {
                   className="textarea textarea-bordered w-full rounded-xl text-sm"
                 />
               </fieldset>
+
+              <div className="space-y-2 rounded-2xl border border-base-300 bg-base-200/35 p-3">
+                <span className="block text-xs font-bold text-base-content">
+                  Rekening / E-Wallet Tujuan Refund (Opsional)
+                </span>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <input
+                    type="text"
+                    value={refundBankName}
+                    onChange={(e) => setRefundBankName(e.target.value)}
+                    placeholder="Bank / E-Wallet (BCA, GoPay)"
+                    className="input input-bordered input-xs w-full rounded-lg"
+                  />
+                  <input
+                    type="text"
+                    value={refundAccountNumber}
+                    onChange={(e) => setRefundAccountNumber(e.target.value)}
+                    placeholder="No. Rekening / HP"
+                    className="input input-bordered input-xs w-full rounded-lg font-mono"
+                  />
+                  <input
+                    type="text"
+                    value={refundAccountHolder}
+                    onChange={(e) => setRefundAccountHolder(e.target.value)}
+                    placeholder="Atas Nama"
+                    className="input input-bordered input-xs w-full rounded-lg"
+                  />
+                </div>
+              </div>
 
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-base-content/80">
@@ -2277,7 +3053,9 @@ function ProfileTabBridge() {
   const searchParams = useSearchParams();
   const rawTab = searchParams.get("tab");
   const initialTab: MemberTab =
-    rawTab === "addresses" || rawTab === "account" ? rawTab : "orders";
+    rawTab === "addresses" || rawTab === "account" || rawTab === "wishlist"
+      ? rawTab
+      : "orders";
 
   return <ProfileMemberContent key={initialTab} initialTab={initialTab} />;
 }
