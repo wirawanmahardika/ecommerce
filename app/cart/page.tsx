@@ -7,6 +7,7 @@ import {
   Banknote,
   Building2,
   CreditCard,
+  ExternalLink,
   MapPin,
   Minus,
   Plus,
@@ -20,6 +21,7 @@ import {
 import Navbar from "@/src/shared/layouts/Navbar";
 import Footer from "@/src/shared/layouts/Footer";
 import { formatCurrency } from "@/src/shared/lib/utils";
+import { formatAddressDisplay } from "@/src/modules/addresses/client";
 
 interface CartItemRow {
   id: number;
@@ -41,8 +43,11 @@ interface SavedAddress {
   recipientName: string;
   phone: string;
   addressLine: string;
+  province: string;
   city: string;
+  district: string;
   postalCode: string;
+  mapsUrl?: string | null;
   isDefault: boolean;
 }
 
@@ -658,8 +663,21 @@ export default function CartPage() {
                               {addr.recipientName} ({addr.phone})
                             </p>
                             <p className="text-base-content/70">
-                              {addr.addressLine}, {addr.city} {addr.postalCode}
+                              {formatAddressDisplay(addr)}
                             </p>
+                            {addr.mapsUrl && (
+                              <a
+                                href={addr.mapsUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="inline-flex items-center gap-1 pt-0.5 text-primary hover:underline"
+                              >
+                                <MapPin className="h-3 w-3" />
+                                Lihat di Google Maps
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            )}
                           </div>
                         </label>
                       ))}

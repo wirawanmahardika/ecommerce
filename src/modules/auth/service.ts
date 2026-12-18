@@ -5,6 +5,7 @@ import {
   buildPaginationMeta,
   PaginationParams,
 } from "@/src/shared/lib/response";
+import { cleanupReplacedS3Urls } from "@/src/shared/lib/s3";
 import { admins, users } from "./schema";
 
 export async function authenticateUser(identifier: string, password: string) {
@@ -111,13 +112,30 @@ export async function updateUserProfile(
     avatarUrl?: string | null;
   }
 ) {
+  const [existing] = await db
+    .select({ id: users.id, avatarUrl: users.avatarUrl })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
+  if (!existing) {
+    throw new AppError("Pengguna tidak ditemukan", 404);
+  }
+
+  const nextAvatarUrl =
+    input.avatarUrl === undefined
+      ? existing.avatarUrl
+      : input.avatarUrl && input.avatarUrl.trim() !== ""
+        ? input.avatarUrl.trim()
+        : null;
+
   const [updated] = await db
     .update(users)
     .set({
-      fullname: input.fullname,
-      username: input.username,
-      email: input.email,
-      avatarUrl: input.avatarUrl ?? null,
+      fullname: input.fullname.trim(),
+      username: input.username.trim(),
+      email: input.email.trim().toLowerCase(),
+      avatarUrl: nextAvatarUrl,
       updatedAt: new Date(),
     })
     .where(eq(users.id, userId))
@@ -132,6 +150,8 @@ export async function updateUserProfile(
   if (!updated) {
     throw new AppError("Pengguna tidak ditemukan", 404);
   }
+
+  await cleanupReplacedS3Urls([existing.avatarUrl], [updated.avatarUrl]);
 
   return updated;
 }

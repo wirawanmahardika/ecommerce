@@ -10,6 +10,7 @@ import {
   MapPin,
   MessageSquarePlus,
   Package,
+  Pencil,
   Plus,
   Star,
   TicketPercent,
@@ -22,13 +23,19 @@ import {
 import Navbar from "@/src/shared/layouts/Navbar";
 import Footer from "@/src/shared/layouts/Footer";
 import { formatCurrency, formatDate } from "@/src/shared/lib/utils";
+import {
+  formatAddressDisplay,
+  getCitiesByProvince,
+  INDONESIA_PROVINCES,
+} from "@/src/modules/addresses/client";
 
 interface UserProfile {
   id: string;
   fullname: string;
   username: string;
   email: string;
-  role: string;
+  avatarUrl?: string | null;
+  role?: string;
 }
 
 interface SavedAddress {
@@ -37,8 +44,11 @@ interface SavedAddress {
   recipientName: string;
   phone: string;
   addressLine: string;
+  province: string;
   city: string;
+  district: string;
   postalCode: string;
+  mapsUrl?: string | null;
   isDefault: boolean;
 }
 
@@ -90,8 +100,11 @@ const EMPTY_ADDRESS = {
   recipientName: "",
   phone: "",
   addressLine: "",
+  province: "",
   city: "",
+  district: "",
   postalCode: "",
+  mapsUrl: "",
   isDefault: true,
 };
 
@@ -103,8 +116,21 @@ export default function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState<string | null>(null);
 
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [profileForm, setProfileForm] = useState({
+    fullname: "",
+    username: "",
+    email: "",
+    avatarUrl: "" as string | null,
+  });
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
   const [addressModalOpen, setAddressModalOpen] = useState(false);
+  const [editingAddressId, setEditingAddressId] = useState<number | null>(null);
   const [addrForm, setAddrForm] = useState(EMPTY_ADDRESS);
+  const [addrError, setAddrError] = useState<string | null>(null);
   const [savingAddr, setSavingAddr] = useState(false);
 
   const [reviewTarget, setReviewTarget] = useState<{
@@ -198,24 +224,121 @@ export default function ProfilePage() {
     }
   };
 
-  const handleCreateAddress = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingAddr(true);
-    setMsg(null);
+  const openEditProfileModal = () => {
+    if (!user) return;
+    setProfileError(null);
+    setProfileForm({
+      fullname: user.fullname,
+      username: user.username,
+      email: user.email,
+      avatarUrl: user.avatarUrl ?? null,
+    });
+    setProfileModalOpen(true);
+  };
+
+  const handleUploadAvatar = async (file: File) => {
+    setUploadingAvatar(true);
+    setProfileError(null);
     try {
-      const res = await fetch("/api/addresses", {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("folder", "avatars");
+
+      const res = await fetch("/api/upload", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(addrForm),
+        body: formData,
       });
       const json = await res.json();
       if (!res.ok) {
-        setMsg(json.message ?? "Gagal menyimpan alamat");
+        setProfileError(json.message ?? "Gagal mengunggah foto profil");
         return;
       }
-      setMsg("Alamat baru berhasil disimpan");
-      setAddressModalOpen(false);
-      setAddrForm(EMPTY_ADDRESS);
+      setProfileForm((prev) => ({ ...prev, avatarUrl: json.data.url }));
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingProfile(true);
+    setProfileError(null);
+    setMsg(null);
+    try {
+      const res = await fetch("/api/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullname: profileForm.fullname,
+          username: profileForm.username,
+          email: profileForm.email,
+          avatarUrl: profileForm.avatarUrl || null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setProfileError(json.message ?? "Gagal memperbarui profil");
+        return;
+      }
+      setUser(json.data);
+      setMsg("Profil berhasil diperbarui");
+      setProfileModalOpen(false);
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const closeAddressModal = () => {
+    setAddressModalOpen(false);
+    setEditingAddressId(null);
+    setAddrError(null);
+    setAddrForm(EMPTY_ADDRESS);
+  };
+
+  const openEditAddressModal = (addr: SavedAddress) => {
+    setEditingAddressId(addr.id);
+    setAddrError(null);
+    setAddrForm({
+      label: addr.label,
+      recipientName: addr.recipientName,
+      phone: addr.phone,
+      addressLine: addr.addressLine,
+      province: addr.province ?? "",
+      city: addr.city,
+      district: addr.district ?? "",
+      postalCode: addr.postalCode,
+      mapsUrl: addr.mapsUrl ?? "",
+      isDefault: addr.isDefault,
+    });
+    setAddressModalOpen(true);
+  };
+
+  const handleSaveAddress = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingAddr(true);
+    setAddrError(null);
+    setMsg(null);
+    const isEditing = editingAddressId !== null;
+    try {
+      const res = await fetch(
+        isEditing ? `/api/addresses/${editingAddressId}` : "/api/addresses",
+        {
+          method: isEditing ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(addrForm),
+        }
+      );
+      const json = await res.json();
+      if (!res.ok) {
+        setAddrError(json.message ?? "Gagal menyimpan alamat");
+        return;
+      }
+      setMsg(
+        isEditing
+          ? "Alamat berhasil diperbarui"
+          : "Alamat baru berhasil disimpan"
+      );
+      closeAddressModal();
       loadProfile();
     } finally {
       setSavingAddr(false);
@@ -348,19 +471,41 @@ export default function ProfilePage() {
           <div className="space-y-8">
             {/* Profile Card */}
             <div className="card card-border bg-base-100 shadow-sm">
-              <div className="card-body flex-row items-center gap-4 p-6">
-                <div className="avatar avatar-placeholder">
-                  <div className="w-16 rounded-box bg-primary/10 text-primary">
-                    <User className="h-8 w-8" />
+              <div className="card-body flex-col items-start justify-between gap-4 p-6 sm:flex-row sm:items-center">
+                <div className="flex items-center gap-4">
+                  {user.avatarUrl ? (
+                    <div className="avatar">
+                      <div className="w-16 rounded-box border border-base-300">
+                        <img
+                          src={user.avatarUrl}
+                          alt={user.fullname}
+                          className="h-full w-full object-cover"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="avatar avatar-placeholder">
+                      <div className="w-16 rounded-box bg-primary/10 text-primary">
+                        <User className="h-8 w-8" />
+                      </div>
+                    </div>
+                  )}
+                  <div>
+                    <h1 className="text-xl font-bold">{user.fullname}</h1>
+                    <p className="text-sm text-base-content/60">
+                      @{user.username}
+                    </p>
+                    <p className="text-sm text-base-content/60">{user.email}</p>
                   </div>
                 </div>
-                <div>
-                  <h1 className="text-xl font-bold">{user.fullname}</h1>
-                  <p className="text-sm text-base-content/60">
-                    @{user.username}
-                  </p>
-                  <p className="text-sm text-base-content/60">{user.email}</p>
-                </div>
+                <button
+                  type="button"
+                  onClick={openEditProfileModal}
+                  className="btn btn-outline btn-sm gap-1.5"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  Edit Profil
+                </button>
               </div>
             </div>
 
@@ -383,6 +528,8 @@ export default function ProfilePage() {
                   <button
                     type="button"
                     onClick={() => {
+                      setEditingAddressId(null);
+                      setAddrError(null);
                       setAddrForm({
                         ...EMPTY_ADDRESS,
                         recipientName: user.fullname,
@@ -426,8 +573,20 @@ export default function ProfilePage() {
                               {addr.recipientName} • {addr.phone}
                             </p>
                             <p className="text-xs text-base-content/70">
-                              {addr.addressLine}, {addr.city} {addr.postalCode}
+                              {formatAddressDisplay(addr)}
                             </p>
+                            {addr.mapsUrl && (
+                              <a
+                                href={addr.mapsUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 pt-0.5 text-xs font-medium text-primary hover:underline"
+                              >
+                                <MapPin className="h-3 w-3" />
+                                Lihat di Google Maps
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            )}
                           </div>
 
                           <div className="flex items-center gap-1">
@@ -441,6 +600,14 @@ export default function ProfilePage() {
                                 <Star className="h-3.5 w-3.5" />
                               </button>
                             )}
+                            <button
+                              type="button"
+                              onClick={() => openEditAddressModal(addr)}
+                              className="btn btn-ghost btn-xs text-primary"
+                              title="Edit alamat"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteAddress(addr.id)}
@@ -713,22 +880,172 @@ export default function ProfilePage() {
         )}
       </main>
 
-      {/* Add Address Modal */}
-      {addressModalOpen && (
+      {/* Edit Profile Modal */}
+      {profileModalOpen && (
         <div className="modal modal-open">
           <div className="modal-box max-w-md">
             <div className="flex items-center justify-between border-b border-base-200 pb-3">
-              <h3 className="text-lg font-bold">Tambah Alamat Baru</h3>
+              <h3 className="text-lg font-bold">Edit Profil</h3>
               <button
                 type="button"
-                onClick={() => setAddressModalOpen(false)}
+                onClick={() => setProfileModalOpen(false)}
                 className="btn btn-ghost btn-square btn-sm"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateAddress} className="mt-4 space-y-3">
+            <form onSubmit={handleSaveProfile} className="mt-4 space-y-3">
+              {profileError && (
+                <div
+                  role="alert"
+                  className="alert alert-error alert-soft py-2 text-xs"
+                >
+                  <span>{profileError}</span>
+                </div>
+              )}
+
+              <div className="flex items-center gap-4 pb-1">
+                {profileForm.avatarUrl ? (
+                  <div className="avatar">
+                    <div className="w-14 rounded-box border border-base-300">
+                      <img
+                        src={profileForm.avatarUrl}
+                        alt={profileForm.fullname || "Avatar"}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="avatar avatar-placeholder">
+                    <div className="w-14 rounded-box bg-primary/10 text-primary">
+                      <User className="h-7 w-7" />
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="btn btn-outline btn-xs cursor-pointer gap-1.5">
+                    <Upload className="h-3.5 w-3.5" />
+                    {uploadingAvatar ? "Mengunggah..." : "Ubah Foto"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingAvatar}
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handleUploadAvatar(file);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                  {profileForm.avatarUrl && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setProfileForm((prev) => ({ ...prev, avatarUrl: null }))
+                      }
+                      className="btn btn-ghost btn-xs text-error"
+                    >
+                      Hapus Foto
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <fieldset className="fieldset">
+                <legend className="fieldset-legend text-xs">Nama Lengkap</legend>
+                <input
+                  type="text"
+                  required
+                  value={profileForm.fullname}
+                  onChange={(e) =>
+                    setProfileForm({ ...profileForm, fullname: e.target.value })
+                  }
+                  className="input input-bordered input-sm w-full"
+                />
+              </fieldset>
+
+              <fieldset className="fieldset">
+                <legend className="fieldset-legend text-xs">Username</legend>
+                <input
+                  type="text"
+                  required
+                  value={profileForm.username}
+                  onChange={(e) =>
+                    setProfileForm({ ...profileForm, username: e.target.value })
+                  }
+                  className="input input-bordered input-sm w-full"
+                />
+                <p className="label text-xs text-base-content/50">
+                  Minimal 4 karakter (huruf, angka, atau underscore).
+                </p>
+              </fieldset>
+
+              <fieldset className="fieldset">
+                <legend className="fieldset-legend text-xs">Email</legend>
+                <input
+                  type="email"
+                  required
+                  value={profileForm.email}
+                  onChange={(e) =>
+                    setProfileForm({ ...profileForm, email: e.target.value })
+                  }
+                  className="input input-bordered input-sm w-full"
+                />
+              </fieldset>
+
+              <div className="modal-action">
+                <button
+                  type="button"
+                  onClick={() => setProfileModalOpen(false)}
+                  className="btn btn-ghost btn-sm"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingProfile || uploadingAvatar}
+                  className="btn btn-primary btn-sm"
+                >
+                  {savingProfile ? "Menyimpan..." : "Simpan Profil"}
+                </button>
+              </div>
+            </form>
+          </div>
+          <div
+            className="modal-backdrop bg-black/40"
+            onClick={() => setProfileModalOpen(false)}
+          />
+        </div>
+      )}
+
+      {/* Add / Edit Address Modal */}
+      {addressModalOpen && (
+        <div className="modal modal-open">
+          <div className="modal-box max-w-md">
+            <div className="flex items-center justify-between border-b border-base-200 pb-3">
+              <h3 className="text-lg font-bold">
+                {editingAddressId !== null
+                  ? "Edit Alamat"
+                  : "Tambah Alamat Baru"}
+              </h3>
+              <button
+                type="button"
+                onClick={closeAddressModal}
+                className="btn btn-ghost btn-square btn-sm"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveAddress} className="mt-4 space-y-3">
+              {addrError && (
+                <div role="alert" className="alert alert-error alert-soft py-2 text-xs">
+                  <span>{addrError}</span>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <fieldset className="fieldset">
                   <legend className="fieldset-legend text-xs">Label</legend>
@@ -772,31 +1089,76 @@ export default function ProfilePage() {
                 />
               </fieldset>
 
-              <fieldset className="fieldset">
-                <legend className="fieldset-legend text-xs">Alamat Lengkap</legend>
-                <textarea
-                  rows={2}
-                  required
-                  value={addrForm.addressLine}
-                  onChange={(e) =>
-                    setAddrForm({ ...addrForm, addressLine: e.target.value })
-                  }
-                  placeholder="Jl. Sudirman No. 12, RT 01/RW 02"
-                  className="textarea textarea-bordered textarea-sm w-full"
-                />
-              </fieldset>
-
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <fieldset className="fieldset">
-                  <legend className="fieldset-legend text-xs">Kota/Kabupaten</legend>
-                  <input
-                    type="text"
+                  <legend className="fieldset-legend text-xs">Provinsi</legend>
+                  <select
                     required
+                    value={addrForm.province}
+                    onChange={(e) =>
+                      setAddrForm({
+                        ...addrForm,
+                        province: e.target.value,
+                        city: "",
+                      })
+                    }
+                    className="select select-bordered select-sm w-full"
+                  >
+                    <option value="" disabled>
+                      Pilih Provinsi
+                    </option>
+                    {INDONESIA_PROVINCES.map((prov) => (
+                      <option key={prov} value={prov}>
+                        {prov}
+                      </option>
+                    ))}
+                  </select>
+                </fieldset>
+
+                <fieldset className="fieldset">
+                  <legend className="fieldset-legend text-xs">
+                    Kota/Kabupaten
+                  </legend>
+                  <select
+                    required
+                    disabled={!addrForm.province}
                     value={addrForm.city}
                     onChange={(e) =>
                       setAddrForm({ ...addrForm, city: e.target.value })
                     }
-                    placeholder="Jakarta Selatan"
+                    className="select select-bordered select-sm w-full"
+                  >
+                    <option value="" disabled>
+                      {addrForm.province
+                        ? "Pilih Kota/Kabupaten"
+                        : "Pilih provinsi dulu"}
+                    </option>
+                    {addrForm.city &&
+                      !getCitiesByProvince(addrForm.province).includes(
+                        addrForm.city
+                      ) && (
+                        <option value={addrForm.city}>{addrForm.city}</option>
+                      )}
+                    {getCitiesByProvince(addrForm.province).map((city) => (
+                      <option key={city} value={city}>
+                        {city}
+                      </option>
+                    ))}
+                  </select>
+                </fieldset>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <fieldset className="fieldset">
+                  <legend className="fieldset-legend text-xs">Kecamatan</legend>
+                  <input
+                    type="text"
+                    required
+                    value={addrForm.district}
+                    onChange={(e) =>
+                      setAddrForm({ ...addrForm, district: e.target.value })
+                    }
+                    placeholder="Kebayoran Baru"
                     className="input input-bordered input-sm w-full"
                   />
                 </fieldset>
@@ -816,6 +1178,40 @@ export default function ProfilePage() {
                 </fieldset>
               </div>
 
+              <fieldset className="fieldset">
+                <legend className="fieldset-legend text-xs">
+                  Alamat Lengkap & Patokan
+                </legend>
+                <textarea
+                  rows={2}
+                  required
+                  value={addrForm.addressLine}
+                  onChange={(e) =>
+                    setAddrForm({ ...addrForm, addressLine: e.target.value })
+                  }
+                  placeholder="Jl. Sudirman No. 12, RT 01/RW 02 (patokan: depan masjid)"
+                  className="textarea textarea-bordered textarea-sm w-full"
+                />
+              </fieldset>
+
+              <fieldset className="fieldset">
+                <legend className="fieldset-legend text-xs">
+                  Link Google Maps (Opsional)
+                </legend>
+                <input
+                  type="url"
+                  value={addrForm.mapsUrl}
+                  onChange={(e) =>
+                    setAddrForm({ ...addrForm, mapsUrl: e.target.value })
+                  }
+                  placeholder="https://maps.app.goo.gl/..."
+                  className="input input-bordered input-sm w-full"
+                />
+                <p className="label text-xs text-base-content/50">
+                  Tempel link Bagikan Lokasi dari Google Maps untuk membantu kurir.
+                </p>
+              </fieldset>
+
               <label className="label cursor-pointer justify-start gap-2.5 p-0 pt-1">
                 <input
                   type="checkbox"
@@ -831,7 +1227,7 @@ export default function ProfilePage() {
               <div className="modal-action">
                 <button
                   type="button"
-                  onClick={() => setAddressModalOpen(false)}
+                  onClick={closeAddressModal}
                   className="btn btn-ghost btn-sm"
                 >
                   Batal
@@ -841,14 +1237,18 @@ export default function ProfilePage() {
                   disabled={savingAddr}
                   className="btn btn-primary btn-sm"
                 >
-                  {savingAddr ? "Menyimpan..." : "Simpan Alamat"}
+                  {savingAddr
+                    ? "Menyimpan..."
+                    : editingAddressId !== null
+                      ? "Simpan Perubahan"
+                      : "Simpan Alamat"}
                 </button>
               </div>
             </form>
           </div>
           <div
             className="modal-backdrop bg-black/40"
-            onClick={() => setAddressModalOpen(false)}
+            onClick={closeAddressModal}
           />
         </div>
       )}

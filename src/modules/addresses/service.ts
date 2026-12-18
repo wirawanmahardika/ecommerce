@@ -1,6 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import { db, type DbExecutor } from "@/src/shared/db";
 import { AppError } from "@/src/shared/lib/response";
+import { formatAddressDisplay } from "./regions";
 import { userAddresses } from "./schema";
 
 export type UserAddressRecord = typeof userAddresses.$inferSelect;
@@ -10,20 +11,38 @@ export interface CreateAddressInput {
   recipientName: string;
   phone: string;
   addressLine: string;
+  province: string;
   city: string;
+  district: string;
   postalCode: string;
+  mapsUrl?: string | null;
   isDefault?: boolean;
 }
 
 export type UpdateAddressInput = Partial<CreateAddressInput>;
 
+function normalizeOptionalUrl(value?: string | null): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value.trim() === "") return null;
+  return value.trim();
+}
+
 export function formatSavedAddress(
   addr: Pick<
     UserAddressRecord,
-    "recipientName" | "phone" | "addressLine" | "city" | "postalCode"
+    | "recipientName"
+    | "phone"
+    | "addressLine"
+    | "district"
+    | "city"
+    | "province"
+    | "postalCode"
+    | "mapsUrl"
   >
 ): string {
-  return `${addr.recipientName} (${addr.phone}) - ${addr.addressLine}, ${addr.city} ${addr.postalCode}`;
+  const formatted = formatAddressDisplay(addr);
+  const mapsSuffix = addr.mapsUrl ? ` [Maps: ${addr.mapsUrl}]` : "";
+  return `${addr.recipientName} (${addr.phone}) - ${formatted}${mapsSuffix}`;
 }
 
 export async function getUserAddressForCheckout(
@@ -80,8 +99,11 @@ export async function createUserAddress(
         recipientName: input.recipientName.trim(),
         phone: input.phone.trim(),
         addressLine: input.addressLine.trim(),
+        province: input.province.trim(),
         city: input.city.trim(),
+        district: input.district.trim(),
         postalCode: input.postalCode.trim(),
+        mapsUrl: normalizeOptionalUrl(input.mapsUrl) ?? null,
         isDefault: shouldBeDefault,
       })
       .returning();
@@ -126,9 +148,18 @@ export async function updateUserAddress(
         ...(input.addressLine !== undefined
           ? { addressLine: input.addressLine.trim() }
           : {}),
+        ...(input.province !== undefined
+          ? { province: input.province.trim() }
+          : {}),
         ...(input.city !== undefined ? { city: input.city.trim() } : {}),
+        ...(input.district !== undefined
+          ? { district: input.district.trim() }
+          : {}),
         ...(input.postalCode !== undefined
           ? { postalCode: input.postalCode.trim() }
+          : {}),
+        ...(input.mapsUrl !== undefined
+          ? { mapsUrl: normalizeOptionalUrl(input.mapsUrl) ?? null }
           : {}),
         ...(input.isDefault !== undefined
           ? { isDefault: input.isDefault }
