@@ -22,7 +22,9 @@ import {
 } from "lucide-react";
 import Navbar from "@/src/shared/layouts/Navbar";
 import Footer from "@/src/shared/layouts/Footer";
+import { formatBankAccountsSummary } from "@/src/shared/lib/store-settings";
 import { formatCurrency, formatDate } from "@/src/shared/lib/utils";
+import { useStoreSettings } from "@/src/shared/ui/StoreSettingsProvider";
 import {
   formatAddressDisplay,
   getCitiesByProvince,
@@ -109,6 +111,7 @@ const EMPTY_ADDRESS = {
 };
 
 export default function ProfilePage() {
+  const { settings } = useStoreSettings();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
@@ -743,8 +746,8 @@ export default function ProfilePage() {
                                 <p className="font-semibold">
                                   Pembayaran{" "}
                                   {order.paymentMethod === "transfer"
-                                    ? "Transfer Bank (BCA 1234-5678-90 / Mandiri 9876-5432-10)"
-                                    : "QRIS TokoSedia Official"}
+                                    ? `Transfer Bank (${formatBankAccountsSummary(settings.bankAccounts)})`
+                                    : `QRIS ${settings.qrisMerchantName || settings.storeName}`}
                                 </p>
                                 {order.paymentStatus === "rejected" &&
                                   order.paymentNote && (

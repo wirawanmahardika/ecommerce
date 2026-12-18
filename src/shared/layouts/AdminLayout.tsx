@@ -10,6 +10,7 @@ import {
   LogOut,
   Menu,
   Package,
+  Settings,
   ShoppingBag,
   Tag,
   TicketPercent,
@@ -17,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { ToastProvider } from "../ui/ToastProvider";
+import { useStoreSettings } from "../ui/StoreSettingsProvider";
 
 interface HealthState {
   status: "ok" | "degraded" | "error";
@@ -31,6 +33,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/admin/categories": "Kelola Kategori",
   "/admin/brands": "Kelola Brand",
   "/admin/customers": "Kelola Customer",
+  "/admin/settings": "Pengaturan Toko",
 };
 
 export default function AdminLayoutShell({
@@ -41,6 +44,7 @@ export default function AdminLayoutShell({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [username, setUsername] = useState<string | null>(null);
   const [health, setHealth] = useState<HealthState | null>(null);
+  const { settings } = useStoreSettings();
   const pathname = usePathname();
   const router = useRouter();
 
@@ -105,6 +109,12 @@ export default function AdminLayoutShell({
         { href: "/admin/orders", label: "Orders", icon: ShoppingBag },
         { href: "/admin/vouchers", label: "Vouchers", icon: TicketPercent },
         { href: "/admin/customers", label: "Customers", icon: Users },
+      ],
+    },
+    {
+      label: "Sistem",
+      items: [
+        { href: "/admin/settings", label: "Pengaturan Toko", icon: Settings },
       ],
     },
   ];
@@ -198,13 +208,13 @@ export default function AdminLayoutShell({
               <div className="flex h-16 items-center justify-between border-b border-neutral-content/10 px-5">
                 <Link href="/admin" className="flex items-center gap-2.5">
                   <img
-                    src="/logo.svg"
-                    alt="TokoSedia"
-                    className="h-8 w-8 rounded-lg"
+                    src={settings.logoUrl || "/logo.svg"}
+                    alt={settings.storeName}
+                    className="h-8 w-8 rounded-lg object-cover"
                   />
                   <div>
                     <span className="block text-base font-bold leading-tight tracking-tight">
-                      TokoSedia
+                      {settings.storeName}
                     </span>
                     <span className="block text-[10px] uppercase tracking-widest text-neutral-content/50">
                       Admin Console

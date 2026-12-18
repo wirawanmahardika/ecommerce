@@ -10,6 +10,7 @@ import {
   User,
   X,
 } from "lucide-react";
+import { useStoreSettings } from "../ui/StoreSettingsProvider";
 
 interface NavUser {
   id: string;
@@ -27,6 +28,7 @@ export default function Navbar({
   const [user, setUser] = useState<NavUser | null>(null);
   const [cartCount, setCartCount] = useState(0);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { settings } = useStoreSettings();
   const pathname = usePathname();
   const router = useRouter();
 
@@ -75,12 +77,12 @@ export default function Navbar({
         <div className="navbar-start">
           <Link href="/" className="flex items-center gap-2.5">
             <img
-              src="/logo.svg"
-              alt="TokoSedia"
-              className="h-9 w-9 rounded-box shadow-sm"
+              src={settings.logoUrl || "/logo.svg"}
+              alt={settings.storeName}
+              className="h-9 w-9 rounded-box object-cover shadow-sm"
             />
             <span className="text-xl font-bold tracking-tight text-base-content">
-              Toko<span className="text-primary">Sedia</span>
+              {settings.storeName}
             </span>
           </Link>
         </div>

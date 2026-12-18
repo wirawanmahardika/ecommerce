@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import Navbar from "@/src/shared/layouts/Navbar";
 import Footer from "@/src/shared/layouts/Footer";
+import { formatCurrency } from "@/src/shared/lib/utils";
+import { useStoreSettings } from "@/src/shared/ui/StoreSettingsProvider";
 import { ProductCard, type ProductItem } from "@/src/modules/catalog/client";
 
 interface CategoryItem {
@@ -22,6 +24,7 @@ interface CategoryItem {
 }
 
 export default function HomePage() {
+  const { settings } = useStoreSettings();
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [featured, setFeatured] = useState<ProductItem[]>([]);
 
@@ -45,20 +48,20 @@ export default function HomePage() {
       <section className="hero relative overflow-hidden bg-linear-to-br from-neutral via-teal-950 to-neutral text-neutral-content">
         <div className="hero-content mx-auto w-full max-w-7xl flex-col-reverse gap-10 px-4 py-16 sm:px-6 lg:flex-row lg:justify-between lg:px-8 lg:py-24">
           <div className="max-w-xl space-y-6">
-            <div className="badge badge-soft badge-accent gap-2 px-3.5 py-3 text-xs font-semibold">
-              <Sparkles className="h-3.5 w-3.5" />
-              Koleksi Fashion Terbaru 2026
-            </div>
+            {settings.heroBadge && (
+              <div className="badge badge-soft badge-accent gap-2 px-3.5 py-3 text-xs font-semibold">
+                <Sparkles className="h-3.5 w-3.5" />
+                {settings.heroBadge}
+              </div>
+            )}
             <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl lg:text-6xl">
-              Temukan Gaya{" "}
-              <span className="bg-linear-to-r from-teal-300 to-amber-300 bg-clip-text text-transparent">
-                Fashion Impianmu
-              </span>
+              {settings.heroTitle}
             </h1>
-            <p className="text-base leading-relaxed text-neutral-content/75 sm:text-lg">
-              Belanja sneakers, pakaian, dan aksesoris original dengan pilihan
-              pembayaran fleksibel via COD, Transfer Bank, atau QRIS.
-            </p>
+            {settings.heroSubtitle && (
+              <p className="text-base leading-relaxed text-neutral-content/75 sm:text-lg">
+                {settings.heroSubtitle}
+              </p>
+            )}
             <div className="flex flex-wrap gap-3 pt-2">
               <Link href="/toko" className="btn btn-primary btn-lg gap-2 shadow-lg">
                 Jelajahi Katalog
@@ -76,8 +79,8 @@ export default function HomePage() {
           <div className="relative flex items-center justify-center">
             <div className="absolute h-72 w-72 rounded-full bg-primary/25 blur-3xl" />
             <img
-              src="/img/hero-fashion.png"
-              alt="TokoSedia Fashion"
+              src={settings.heroImageUrl || "/img/hero-fashion.png"}
+              alt={settings.storeName}
               className="relative z-10 max-h-96 w-auto object-contain drop-shadow-2xl"
             />
           </div>
@@ -95,7 +98,11 @@ export default function HomePage() {
                 </div>
               </div>
               <div className="stat-title text-xs">Ongkos Kirim Flat</div>
-              <div className="stat-value text-base font-bold">Rp 15.000</div>
+              <div className="stat-value text-base font-bold">
+                {settings.shippingFee === 0
+                  ? "Gratis Ongkir"
+                  : formatCurrency(settings.shippingFee)}
+              </div>
               <div className="stat-desc">Cepat, aman, dan terlacak real-time</div>
             </div>
 

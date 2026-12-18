@@ -1,0 +1,131 @@
+import { z } from "zod";
+
+const MAX_PG_INT = 2147483647;
+
+const optionalImageUrlSchema = z
+  .string()
+  .trim()
+  .max(2000, "URL gambar terlalu panjang")
+  .refine(
+    (val) =>
+      val === "" ||
+      val.startsWith("/") ||
+      val.startsWith("http://") ||
+      val.startsWith("https://"),
+    "URL gambar tidak valid"
+  )
+  .nullable()
+  .optional()
+  .transform((val) => (val && val.length > 0 ? val : null));
+
+const optionalSocialUrlSchema = z
+  .string()
+  .trim()
+  .max(500, "URL sosial media terlalu panjang")
+  .refine(
+    (val) =>
+      val === "" || val.startsWith("http://") || val.startsWith("https://"),
+    "URL sosial media harus diawali http:// atau https://"
+  )
+  .default("");
+
+export const bankAccountSchema = z.object({
+  bankName: z
+    .string()
+    .trim()
+    .min(1, "Nama bank wajib diisi")
+    .max(60, "Nama bank maksimal 60 karakter"),
+  accountNumber: z
+    .string()
+    .trim()
+    .min(3, "Nomor rekening minimal 3 karakter")
+    .max(60, "Nomor rekening maksimal 60 karakter"),
+  accountHolder: z
+    .string()
+    .trim()
+    .min(2, "Nama pemilik rekening minimal 2 karakter")
+    .max(120, "Nama pemilik rekening maksimal 120 karakter"),
+});
+
+export const updateStoreSettingsSchema = z.object({
+  storeName: z
+    .string()
+    .trim()
+    .min(2, "Nama toko minimal 2 karakter")
+    .max(120, "Nama toko maksimal 120 karakter"),
+  storeTagline: z
+    .string()
+    .trim()
+    .max(160, "Tagline toko maksimal 160 karakter")
+    .default(""),
+  storeDescription: z
+    .string()
+    .trim()
+    .max(1000, "Deskripsi toko maksimal 1000 karakter")
+    .default(""),
+  logoUrl: optionalImageUrlSchema,
+  contactEmail: z
+    .string()
+    .trim()
+    .max(160, "Email kontak maksimal 160 karakter")
+    .refine(
+      (val) => val === "" || z.string().email().safeParse(val).success,
+      "Format email kontak tidak valid"
+    )
+    .default(""),
+  contactPhone: z
+    .string()
+    .trim()
+    .max(40, "Nomor telepon maksimal 40 karakter")
+    .default(""),
+  whatsappNumber: z
+    .string()
+    .trim()
+    .max(40, "Nomor WhatsApp maksimal 40 karakter")
+    .default(""),
+  storeAddress: z
+    .string()
+    .trim()
+    .max(500, "Alamat toko maksimal 500 karakter")
+    .default(""),
+  instagramUrl: optionalSocialUrlSchema,
+  tiktokUrl: optionalSocialUrlSchema,
+  heroBadge: z
+    .string()
+    .trim()
+    .max(120, "Badge hero maksimal 120 karakter")
+    .default(""),
+  heroTitle: z
+    .string()
+    .trim()
+    .min(2, "Judul hero minimal 2 karakter")
+    .max(160, "Judul hero maksimal 160 karakter"),
+  heroSubtitle: z
+    .string()
+    .trim()
+    .max(500, "Subjudul hero maksimal 500 karakter")
+    .default(""),
+  heroImageUrl: optionalImageUrlSchema,
+  shippingFee: z.coerce
+    .number()
+    .int("Ongkos kirim harus berupa bilangan bulat")
+    .min(0, "Ongkos kirim tidak boleh negatif")
+    .max(MAX_PG_INT, "Ongkos kirim terlalu besar"),
+  bankAccounts: z
+    .array(bankAccountSchema)
+    .max(10, "Maksimal 10 rekening bank")
+    .default([]),
+  qrisMerchantName: z
+    .string()
+    .trim()
+    .max(160, "Nama merchant QRIS maksimal 160 karakter")
+    .default(""),
+  qrisNmid: z
+    .string()
+    .trim()
+    .max(80, "NMID QRIS maksimal 80 karakter")
+    .default(""),
+  qrisImageUrl: optionalImageUrlSchema,
+});
+
+export type UpdateStoreSettingsInput = z.infer<typeof updateStoreSettingsSchema>;

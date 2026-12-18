@@ -1,23 +1,36 @@
+"use client";
+
 import Link from "next/link";
+import { normalizeWhatsappHref } from "../lib/store-settings";
+import { useStoreSettings } from "../ui/StoreSettingsProvider";
 
 export default function Footer() {
+  const { settings } = useStoreSettings();
+  const whatsappHref = normalizeWhatsappHref(settings.whatsappNumber);
+  const year = new Date().getFullYear();
+
   return (
     <footer className="mt-auto bg-neutral text-neutral-content">
       <div className="footer sm:footer-horizontal mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <aside className="max-w-xs space-y-2">
           <div className="flex items-center gap-2.5">
             <img
-              src="/logo.svg"
-              alt="TokoSedia"
-              className="h-8 w-8 rounded-lg"
+              src={settings.logoUrl || "/logo.svg"}
+              alt={settings.storeName}
+              className="h-8 w-8 rounded-lg object-cover"
             />
-            <span className="text-lg font-bold">TokoSedia</span>
+            <span className="text-lg font-bold">{settings.storeName}</span>
           </div>
-          <p className="text-sm leading-relaxed text-neutral-content/70">
-            Destinasi fashion modern dengan koleksi pilihan, pembayaran COD,
-            Transfer Bank, &amp; QRIS, serta pengiriman cepat ke seluruh
-            Indonesia.
-          </p>
+          {settings.storeDescription && (
+            <p className="text-sm leading-relaxed text-neutral-content/70">
+              {settings.storeDescription}
+            </p>
+          )}
+          {settings.storeAddress && (
+            <p className="pt-1 text-xs leading-relaxed text-neutral-content/60">
+              {settings.storeAddress}
+            </p>
+          )}
         </aside>
 
         <nav>
@@ -25,32 +38,79 @@ export default function Footer() {
           <Link href="/" className="link link-hover text-neutral-content/75">
             Home
           </Link>
-          <Link href="/toko" className="link link-hover text-neutral-content/75">
+          <Link
+            href="/toko"
+            className="link link-hover text-neutral-content/75"
+          >
             Katalog Produk
           </Link>
-          <Link href="/cart" className="link link-hover text-neutral-content/75">
+          <Link
+            href="/cart"
+            className="link link-hover text-neutral-content/75"
+          >
             Keranjang Belanja
           </Link>
           <Link
             href="/profile"
             className="link link-hover text-neutral-content/75"
           >
-            Profil & Riwayat
+            Profil &amp; Riwayat
           </Link>
         </nav>
 
         <nav>
           <h6 className="footer-title text-neutral-content">Hubungi Kami</h6>
-          <span className="text-sm text-neutral-content/75">
-            support@tokosedia.com
-          </span>
-          <span className="text-sm text-neutral-content/75">
-            +62 812-3456-7890
-          </span>
+          {settings.contactEmail && (
+            <a
+              href={`mailto:${settings.contactEmail}`}
+              className="link link-hover text-sm text-neutral-content/75"
+            >
+              {settings.contactEmail}
+            </a>
+          )}
+          {settings.contactPhone && (
+            <span className="text-sm text-neutral-content/75">
+              {settings.contactPhone}
+            </span>
+          )}
+          {whatsappHref && (
+            <a
+              href={whatsappHref}
+              target="_blank"
+              rel="noreferrer"
+              className="link link-hover text-sm text-neutral-content/75"
+            >
+              WhatsApp: {settings.whatsappNumber}
+            </a>
+          )}
+          {(settings.instagramUrl || settings.tiktokUrl) && (
+            <div className="flex flex-wrap gap-3 pt-1">
+              {settings.instagramUrl && (
+                <a
+                  href={settings.instagramUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="link link-hover text-xs text-neutral-content/75"
+                >
+                  Instagram
+                </a>
+              )}
+              {settings.tiktokUrl && (
+                <a
+                  href={settings.tiktokUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="link link-hover text-xs text-neutral-content/75"
+                >
+                  TikTok
+                </a>
+              )}
+            </div>
+          )}
         </nav>
       </div>
       <div className="border-t border-neutral-content/10 py-4 text-center text-xs text-neutral-content/60">
-        &copy; 2026 TokoSedia. All rights reserved.
+        &copy; {year} {settings.storeName}. All rights reserved.
       </div>
     </footer>
   );

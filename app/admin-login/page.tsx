@@ -4,9 +4,11 @@ import { FormEvent, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
+import { useStoreSettings } from "@/src/shared/ui/StoreSettingsProvider";
 
 export default function AdminLoginPage() {
   const router = useRouter();
+  const { settings } = useStoreSettings();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -45,7 +47,7 @@ export default function AdminLoginPage() {
             </div>
             <h1 className="text-2xl font-bold">Admin Console</h1>
             <p className="mt-1 text-sm text-base-content/60">
-              Masuk dengan akun administrator TokoSedia
+              Masuk dengan akun administrator {settings.storeName}
             </p>
           </div>
 

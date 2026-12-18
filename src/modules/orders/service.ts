@@ -13,6 +13,7 @@ import {
   claimVoucherForOrder,
   releaseVoucherQuota,
 } from "@/src/modules/vouchers";
+import { getStoreShippingFee } from "@/src/modules/settings";
 import { db, type DbTransaction } from "@/src/shared/db";
 import {
   AppError,
@@ -31,8 +32,6 @@ const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   transfer: "Transfer Bank",
   qris: "QRIS",
 };
-
-const SHIPPING_FEE = 15000;
 
 const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   pending: ["processing", "cancelled"],
@@ -193,7 +192,8 @@ export async function createOrder(
       discountAmount = claimed.discountAmount;
     }
 
-    const totalAmount = Math.max(0, subtotal - discountAmount) + SHIPPING_FEE;
+    const shippingFee = await getStoreShippingFee(tx);
+    const totalAmount = Math.max(0, subtotal - discountAmount) + shippingFee;
 
     const paymentMethod = input.paymentMethod ?? "cod";
     const proofUrl =
@@ -217,7 +217,7 @@ export async function createOrder(
         paymentStatus: initialPaymentStatus,
         paymentProofUrl: proofUrl,
         subtotal,
-        shippingFee: SHIPPING_FEE,
+        shippingFee,
         totalAmount,
         shippingAddress: resolvedShippingAddress,
       })

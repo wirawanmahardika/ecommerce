@@ -17,6 +17,7 @@ const ALLOWED_FOLDERS = new Set([
   "brands",
   "avatars",
   "payments",
+  "store",
 ]);
 
 const USER_UPLOAD_FOLDERS = new Set(["avatars", "payments"]);
@@ -32,7 +33,8 @@ export async function POST(req: NextRequest) {
           | "categories"
           | "brands"
           | "avatars"
-          | "payments")
+          | "payments"
+          | "store")
       : "products";
 
     const auth = USER_UPLOAD_FOLDERS.has(folder)

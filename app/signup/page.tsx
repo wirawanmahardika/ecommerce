@@ -3,9 +3,11 @@
 import { FormEvent, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useStoreSettings } from "@/src/shared/ui/StoreSettingsProvider";
 
 export default function SignupPage() {
   const router = useRouter();
+  const { settings } = useStoreSettings();
   const [fullname, setFullname] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -42,11 +44,11 @@ export default function SignupPage() {
         <div className="card-body p-8">
           <div className="mb-6 flex flex-col items-center text-center">
             <img
-              src="/logo.svg"
-              alt="TokoSedia"
-              className="mb-3 h-12 w-12 rounded-box shadow-sm"
+              src={settings.logoUrl || "/logo.svg"}
+              alt={settings.storeName}
+              className="mb-3 h-12 w-12 rounded-box object-cover shadow-sm"
             />
-            <h1 className="text-2xl font-bold">Buat Akun TokoSedia</h1>
+            <h1 className="text-2xl font-bold">Buat Akun {settings.storeName}</h1>
             <p className="mt-1 text-sm text-base-content/60">
               Mulai belanja fashion favorit Anda
             </p>

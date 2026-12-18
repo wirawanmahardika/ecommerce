@@ -14,6 +14,7 @@ const ALLOWED_FOLDERS = new Set([
   "brands",
   "avatars",
   "payments",
+  "store",
 ]);
 
 export async function GET(

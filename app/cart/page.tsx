@@ -21,6 +21,7 @@ import {
 import Navbar from "@/src/shared/layouts/Navbar";
 import Footer from "@/src/shared/layouts/Footer";
 import { formatCurrency } from "@/src/shared/lib/utils";
+import { useStoreSettings } from "@/src/shared/ui/StoreSettingsProvider";
 import { formatAddressDisplay } from "@/src/modules/addresses/client";
 
 interface CartItemRow {
@@ -61,6 +62,7 @@ interface AppliedVoucher {
 type PaymentMethod = "cod" | "transfer" | "qris";
 
 export default function CartPage() {
+  const { settings } = useStoreSettings();
   const [items, setItems] = useState<CartItemRow[]>([]);
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState<number | "manual">(
@@ -125,7 +127,7 @@ export default function CartPage() {
   const discountAmount = appliedVoucher
     ? Math.min(appliedVoucher.discountAmount, subtotal)
     : 0;
-  const shippingFee = items.length > 0 ? 15000 : 0;
+  const shippingFee = items.length > 0 ? settings.shippingFee : 0;
   const total = Math.max(0, subtotal - discountAmount) + shippingFee;
   const cartCount = items.reduce((sum, i) => sum + i.quantity, 0);
 
@@ -520,15 +522,21 @@ export default function CartPage() {
                       <p className="font-bold text-info">
                         Instruksi Transfer Bank
                       </p>
-                      <p>
-                        BCA: <strong className="font-mono">1234-5678-90</strong>{" "}
-                        a.n. TokoSedia Official
-                      </p>
-                      <p>
-                        Mandiri:{" "}
-                        <strong className="font-mono">9876-5432-10</strong>{" "}
-                        a.n. TokoSedia Official
-                      </p>
+                      {settings.bankAccounts.length > 0 ? (
+                        settings.bankAccounts.map((acc, idx) => (
+                          <p key={idx}>
+                            {acc.bankName}:{" "}
+                            <strong className="font-mono">
+                              {acc.accountNumber}
+                            </strong>{" "}
+                            a.n. {acc.accountHolder}
+                          </p>
+                        ))
+                      ) : (
+                        <p className="text-base-content/70">
+                          Hubungi admin untuk informasi rekening tujuan.
+                        </p>
+                      )}
                       <p className="text-base-content/70">
                         Total transfer:{" "}
                         <strong>{formatCurrency(total)}</strong>
@@ -537,14 +545,26 @@ export default function CartPage() {
                   )}
 
                   {paymentMethod === "qris" && (
-                    <div className="rounded-box border border-secondary/30 bg-secondary/10 p-3 text-xs space-y-1.5">
+                    <div className="rounded-box border border-secondary/30 bg-secondary/10 p-3 text-xs space-y-2">
                       <p className="font-bold text-secondary">
                         Instruksi Pembayaran QRIS
                       </p>
                       <p>
-                        Merchant: <strong>TokoSedia Official</strong> (NMID:
-                        ID1026001234567)
+                        Merchant:{" "}
+                        <strong>
+                          {settings.qrisMerchantName || settings.storeName}
+                        </strong>
+                        {settings.qrisNmid ? ` (NMID: ${settings.qrisNmid})` : ""}
                       </p>
+                      {settings.qrisImageUrl && (
+                        <div className="flex justify-center py-1">
+                          <img
+                            src={settings.qrisImageUrl}
+                            alt="Barcode QRIS"
+                            className="h-44 w-44 rounded-box border border-base-300 bg-white object-contain p-2 shadow-xs"
+                          />
+                        </div>
+                      )}
                       <p className="text-base-content/70">
                         Scan QRIS melalui aplikasi m-banking / e-wallet sebesar{" "}
                         <strong>{formatCurrency(total)}</strong>, lalu unggah

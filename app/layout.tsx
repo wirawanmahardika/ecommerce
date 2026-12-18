@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { StoreSettingsProvider } from "@/src/shared/ui/StoreSettingsProvider";
 import "./globals.css";
 
 const plusJakartaSans = localFont({
@@ -36,7 +37,7 @@ export default function RootLayout({
       className={`h-full antialiased ${plusJakartaSans.variable}`}
     >
       <body className="min-h-full flex flex-col bg-base-100 font-sans text-base-content">
-        {children}
+        <StoreSettingsProvider>{children}</StoreSettingsProvider>
       </body>
     </html>
   );

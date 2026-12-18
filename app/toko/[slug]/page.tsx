@@ -21,6 +21,7 @@ import {
 import Navbar from "@/src/shared/layouts/Navbar";
 import Footer from "@/src/shared/layouts/Footer";
 import { formatCurrency, formatDate } from "@/src/shared/lib/utils";
+import { useStoreSettings } from "@/src/shared/ui/StoreSettingsProvider";
 
 interface ProductImage {
   id: number;
@@ -73,6 +74,7 @@ export default function ProductDetailPage() {
 
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const { settings } = useStoreSettings();
   const [notFoundError, setNotFoundError] = useState<string | null>(null);
 
   const [selectedVariantId, setSelectedVariantId] = useState<number | null>(
@@ -614,7 +616,11 @@ export default function ProductDetailPage() {
                     </div>
                     <div className="flex items-center gap-2 rounded-box bg-base-200/60 p-3">
                       <Truck className="h-4 w-4 shrink-0 text-primary" />
-                      <span>Ongkir Flat Rp 15.000</span>
+                      <span>
+                        {settings.shippingFee === 0
+                          ? "Gratis Ongkir"
+                          : `Ongkir Flat ${formatCurrency(settings.shippingFee)}`}
+                      </span>
                     </div>
                   </div>
                 </div>
