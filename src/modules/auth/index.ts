@@ -19,6 +19,7 @@ export {
   authenticateAdmin,
   authenticateUser,
   changeUserPassword,
+  cleanupExpiredSessionsAndTokens,
   countUsers,
   deleteCustomer,
   getAdminProfileById,

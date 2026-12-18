@@ -1,5 +1,7 @@
 import { NextRequest } from "next/server";
+import { recordAdminAuditLog } from "@/src/modules/audit";
 import { requireAdmin } from "@/src/modules/auth";
+import { getClientIp } from "@/src/modules/rate-limit";
 import {
   getStoreSettings,
   updateStoreSettings,
@@ -31,6 +33,20 @@ export async function PUT(req: NextRequest) {
     }
 
     const updated = await updateStoreSettings(parsed.data);
+    await recordAdminAuditLog({
+      adminId: auth.user.id,
+      adminUsername: auth.user.username,
+      action: "settings.update",
+      targetType: "store_settings",
+      targetId: 1,
+      details: {
+        storeName: updated.storeName,
+        paymentExpiryHours: updated.paymentExpiryHours,
+        autoCompleteDays: updated.autoCompleteDays,
+        returnWindowDays: updated.returnWindowDays,
+      },
+      ipAddress: getClientIp(req),
+    });
     return ok(updated, "Pengaturan toko berhasil disimpan");
   } catch (err) {
     return handleApiError(err);

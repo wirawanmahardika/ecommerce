@@ -1,5 +1,7 @@
 import { NextRequest } from "next/server";
+import { recordAdminAuditLog } from "@/src/modules/audit";
 import { requireAdmin } from "@/src/modules/auth";
+import { getClientIp } from "@/src/modules/rate-limit";
 import {
   createVoucher,
   listVouchers,
@@ -38,6 +40,15 @@ export async function POST(req: NextRequest) {
     }
 
     const created = await createVoucher(parsed.data);
+    await recordAdminAuditLog({
+      adminId: auth.user.id,
+      adminUsername: auth.user.username,
+      action: "voucher.create",
+      targetType: "voucher",
+      targetId: created.id,
+      details: { code: created.code, discountType: created.discountType },
+      ipAddress: getClientIp(req),
+    });
     return ok(created, "Voucher berhasil dibuat", 201);
   } catch (err) {
     return handleApiError(err);

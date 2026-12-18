@@ -78,6 +78,10 @@ const serverEnvSchema = z
     APP_URL: optionalString.pipe(httpUrl.optional()),
     RESEND_API_KEY: optionalString,
     EMAIL_FROM: optionalString,
+    /** Token rahasia untuk memicu endpoint cron `/api/cron/maintenance`. */
+    CRON_SECRET: optionalString.pipe(
+      z.string().min(32, "minimal 32 karakter").optional()
+    ),
   })
   .superRefine((env, ctx) => {
     if (!isProduction) return;
@@ -128,6 +132,7 @@ export function getServerEnv(): ServerEnv {
     APP_URL: process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL,
     RESEND_API_KEY: process.env.RESEND_API_KEY,
     EMAIL_FROM: process.env.EMAIL_FROM,
+    CRON_SECRET: process.env.CRON_SECRET,
   });
 
   if (!parsed.success) {

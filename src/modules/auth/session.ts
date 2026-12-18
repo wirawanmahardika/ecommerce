@@ -1,12 +1,13 @@
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { db } from "@/src/shared/db";
 import { fail } from "@/src/shared/lib/response";
 import { adminSessions, admins, sessions, users } from "./schema";
 
 export const SESSION_COOKIE_NAME = "shop_session";
 export const ADMIN_SESSION_COOKIE_NAME = "admin_session";
-const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 hari untuk customer
+const ADMIN_SESSION_TTL_SECONDS = 60 * 60 * 12; // 12 jam untuk admin
 const SESSION_TOKEN_REGEX = /^[A-Za-z0-9_-]{43}$/;
 
 export interface SessionUser {
@@ -132,7 +133,7 @@ export async function setAdminSessionCookie(
 ) {
   const token = generateSessionToken();
   const tokenHash = hashSessionToken(token);
-  const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000);
+  const expiresAt = new Date(Date.now() + ADMIN_SESSION_TTL_SECONDS * 1000);
 
   await db.insert(adminSessions).values({
     id: Bun.randomUUIDv7(),
@@ -146,7 +147,7 @@ export async function setAdminSessionCookie(
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    maxAge: SESSION_TTL_SECONDS,
+    maxAge: ADMIN_SESSION_TTL_SECONDS,
     secure: process.env.NODE_ENV === "production",
   });
 }
@@ -186,9 +187,63 @@ export async function clearAdminSessionCookie() {
   cookieStore.delete(ADMIN_SESSION_COOKIE_NAME);
 }
 
+/**
+ * Proteksi CSRF lapis kedua (selain cookie SameSite=Lax):
+ * memverifikasi header `Origin` dan `Sec-Fetch-Site` untuk menolak permintaan lintas situs.
+ */
+async function verifySameOriginRequest(): Promise<Response | null> {
+  const headerStore = await headers();
+  const secFetchSite = headerStore.get("sec-fetch-site");
+  const secFetchMode = headerStore.get("sec-fetch-mode");
+
+  if (secFetchSite === "cross-site" && secFetchMode !== "navigate") {
+    return fail("Permintaan lintas situs ditolak", 403);
+  }
+
+  const originHeader = headerStore.get("origin");
+  if (originHeader) {
+    let originHost: string;
+    try {
+      originHost = new URL(originHeader).host.toLowerCase();
+    } catch {
+      return fail("Origin permintaan tidak valid", 403);
+    }
+
+    const allowedHosts = new Set<string>();
+    const reqHost = (
+      headerStore.get("x-forwarded-host") ||
+      headerStore.get("host") ||
+      ""
+    )
+      .split(",")[0]
+      ?.trim()
+      .toLowerCase();
+    if (reqHost) allowedHosts.add(reqHost);
+
+    const configuredAppUrl =
+      process.env.APP_URL?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim();
+    if (configuredAppUrl) {
+      try {
+        allowedHosts.add(new URL(configuredAppUrl).host.toLowerCase());
+      } catch {
+        // Abaikan jika format belum valid
+      }
+    }
+
+    if (allowedHosts.size > 0 && !allowedHosts.has(originHost)) {
+      return fail("Permintaan lintas situs ditolak", 403);
+    }
+  }
+
+  return null;
+}
+
 export async function requireAuth(): Promise<
   { user: SessionUser; error?: never } | { user?: never; error: Response }
 > {
+  const originError = await verifySameOriginRequest();
+  if (originError) return { error: originError };
+
   const user = await getSessionUser();
   if (!user) {
     return {
@@ -201,6 +256,9 @@ export async function requireAuth(): Promise<
 export async function requireAdmin(): Promise<
   { user: SessionUser; error?: never } | { user?: never; error: Response }
 > {
+  const originError = await verifySameOriginRequest();
+  if (originError) return { error: originError };
+
   const admin = await getAdminSessionUser();
   if (!admin) {
     return {
@@ -213,6 +271,9 @@ export async function requireAdmin(): Promise<
 export async function requireAnyActor(): Promise<
   { user: SessionUser; error?: never } | { user?: never; error: Response }
 > {
+  const originError = await verifySameOriginRequest();
+  if (originError) return { error: originError };
+
   const admin = await getAdminSessionUser();
   if (admin) return { user: admin };
 

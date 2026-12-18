@@ -7,6 +7,7 @@ import {
   ilike,
   inArray,
   isNull,
+  lt,
   or,
   SQL,
   sql,
@@ -20,7 +21,13 @@ import {
   PaginationParams,
 } from "@/src/shared/lib/response";
 import { cleanupReplacedS3Urls } from "@/src/shared/lib/s3";
-import { admins, authTokens, sessions, users } from "./schema";
+import {
+  adminSessions,
+  admins,
+  authTokens,
+  sessions,
+  users,
+} from "./schema";
 
 function generateSecureToken(): string {
   const bytes = new Uint8Array(32);
@@ -593,4 +600,39 @@ export async function getUserPublicProfilesMap(userIds: string[]) {
   return new Map(
     rows.map((r) => [r.id, { fullname: r.fullname, username: r.username }])
   );
+}
+
+/**
+ * Menghapus session dan auth token yang sudah kedaluwarsa atau dicabut > 24 jam lalu.
+ */
+export async function cleanupExpiredSessionsAndTokens() {
+  const now = new Date();
+  const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+  const [deletedUserSessions, deletedAdminSessions, deletedTokens] =
+    await Promise.all([
+      db
+        .delete(sessions)
+        .where(or(lt(sessions.expiresAt, now), lt(sessions.revokedAt, cutoff)))
+        .returning({ id: sessions.id }),
+      db
+        .delete(adminSessions)
+        .where(
+          or(
+            lt(adminSessions.expiresAt, now),
+            lt(adminSessions.revokedAt, cutoff)
+          )
+        )
+        .returning({ id: adminSessions.id }),
+      db
+        .delete(authTokens)
+        .where(or(lt(authTokens.expiresAt, now), lt(authTokens.usedAt, cutoff)))
+        .returning({ id: authTokens.id }),
+    ]);
+
+  return {
+    userSessionsDeleted: deletedUserSessions.length,
+    adminSessionsDeleted: deletedAdminSessions.length,
+    authTokensDeleted: deletedTokens.length,
+  };
 }

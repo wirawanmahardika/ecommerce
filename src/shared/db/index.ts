@@ -197,6 +197,12 @@ export const relations = defineRelations(schema, (r) => ({
       to: r.users.id,
     }),
   },
+  adminAuditLogs: {
+    admin: r.one.admins({
+      from: r.adminAuditLogs.adminId,
+      to: r.admins.id,
+    }),
+  },
 }));
 
 // Saat `next build`, secret runtime boleh belum ada (koneksi dibuat lazy oleh Bun SQL).

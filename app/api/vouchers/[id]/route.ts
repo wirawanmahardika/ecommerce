@@ -1,5 +1,7 @@
 import { NextRequest } from "next/server";
+import { recordAdminAuditLog } from "@/src/modules/audit";
 import { requireAdmin } from "@/src/modules/auth";
+import { getClientIp } from "@/src/modules/rate-limit";
 import {
   deleteVoucher,
   updateVoucher,
@@ -28,6 +30,15 @@ export async function PATCH(
     }
 
     const updated = await updateVoucher(voucherId, parsed.data);
+    await recordAdminAuditLog({
+      adminId: auth.user.id,
+      adminUsername: auth.user.username,
+      action: "voucher.update",
+      targetType: "voucher",
+      targetId: voucherId,
+      details: { code: updated.code, isActive: updated.isActive },
+      ipAddress: getClientIp(req),
+    });
     return ok(updated, "Voucher berhasil diperbarui");
   } catch (err) {
     return handleApiError(err);
@@ -35,7 +46,7 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   const auth = await requireAdmin();
@@ -49,6 +60,14 @@ export async function DELETE(
     }
 
     const deleted = await deleteVoucher(voucherId);
+    await recordAdminAuditLog({
+      adminId: auth.user.id,
+      adminUsername: auth.user.username,
+      action: "voucher.delete",
+      targetType: "voucher",
+      targetId: voucherId,
+      ipAddress: getClientIp(req),
+    });
     return ok(deleted, "Voucher berhasil dihapus");
   } catch (err) {
     return handleApiError(err);

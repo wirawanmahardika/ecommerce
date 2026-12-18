@@ -1,9 +1,11 @@
 import { NextRequest } from "next/server";
+import { recordAdminAuditLog } from "@/src/modules/audit";
 import { requireAdmin } from "@/src/modules/auth";
 import {
   validateOrderPayment,
   validatePaymentSchema,
 } from "@/src/modules/orders";
+import { getClientIp } from "@/src/modules/rate-limit";
 import { fail, handleApiError, ok } from "@/src/shared/lib/response";
 
 export async function PATCH(
@@ -34,6 +36,19 @@ export async function PATCH(
       action: parsed.data.action,
       note: parsed.data.note,
       actor: auth.user,
+    });
+
+    await recordAdminAuditLog({
+      adminId: auth.user.id,
+      adminUsername: auth.user.username,
+      action: `order.payment.${parsed.data.action}`,
+      targetType: "order",
+      targetId: orderId,
+      details: {
+        action: parsed.data.action,
+        note: parsed.data.note ?? null,
+      },
+      ipAddress: getClientIp(req),
     });
 
     return ok(

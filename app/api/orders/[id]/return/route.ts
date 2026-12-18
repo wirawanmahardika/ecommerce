@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { recordAdminAuditLog } from "@/src/modules/audit";
 import { requireAnyActor, requireAuth } from "@/src/modules/auth";
 import {
   createOrderReturnSchema,
@@ -8,6 +9,7 @@ import {
   updateOrderReturnSchema,
   updateOrderReturnStatus,
 } from "@/src/modules/orders";
+import { getClientIp } from "@/src/modules/rate-limit";
 import { fail, handleApiError, ok } from "@/src/shared/lib/response";
 
 export async function POST(
@@ -77,6 +79,20 @@ export async function PATCH(
         refundAmount: parsed.data.refundAmount,
         restoreStock: parsed.data.restoreStock,
         actor: auth.user,
+      });
+
+      await recordAdminAuditLog({
+        adminId: auth.user.id,
+        adminUsername: auth.user.username,
+        action: `order.return.${parsed.data.status}`,
+        targetType: "order_return",
+        targetId: orderId,
+        details: {
+          status: parsed.data.status,
+          refundAmount: parsed.data.refundAmount ?? null,
+          restoreStock: parsed.data.restoreStock ?? false,
+        },
+        ipAddress: getClientIp(req),
       });
 
       return ok(updated, "Status pengajuan retur berhasil diperbarui");

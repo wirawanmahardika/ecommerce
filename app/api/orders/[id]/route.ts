@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { recordAdminAuditLog } from "@/src/modules/audit";
 import { requireAdmin, requireAnyActor } from "@/src/modules/auth";
 import {
   archiveOrder,
@@ -6,6 +7,7 @@ import {
   updateOrderStatus,
   updateOrderStatusSchema,
 } from "@/src/modules/orders";
+import { getClientIp } from "@/src/modules/rate-limit";
 import { fail, handleApiError, ok } from "@/src/shared/lib/response";
 
 export async function GET(
@@ -60,6 +62,22 @@ export async function PATCH(
       trackingNumber: parsed.data.trackingNumber,
     });
 
+    if (auth.user.role === "admin") {
+      await recordAdminAuditLog({
+        adminId: auth.user.id,
+        adminUsername: auth.user.username,
+        action: "order.status.update",
+        targetType: "order",
+        targetId: orderId,
+        details: {
+          status: parsed.data.status,
+          courier: parsed.data.courier ?? null,
+          trackingNumber: parsed.data.trackingNumber ?? null,
+        },
+        ipAddress: getClientIp(req),
+      });
+    }
+
     return ok(updated, `Status pesanan diubah ke ${parsed.data.status}`);
   } catch (err) {
     return handleApiError(err);
@@ -67,7 +85,7 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   const auth = await requireAdmin();
@@ -81,6 +99,14 @@ export async function DELETE(
     }
 
     const archived = await archiveOrder(orderId);
+    await recordAdminAuditLog({
+      adminId: auth.user.id,
+      adminUsername: auth.user.username,
+      action: archived.isArchived ? "order.archive" : "order.unarchive",
+      targetType: "order",
+      targetId: orderId,
+      ipAddress: getClientIp(req),
+    });
     return ok(
       archived,
       archived.isArchived

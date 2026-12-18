@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { recordAdminAuditLog } from "@/src/modules/audit";
 import {
   authenticateAdmin,
   loginSchema,
@@ -38,6 +39,14 @@ export async function POST(req: NextRequest) {
     );
 
     await setAdminSessionCookie({ id: admin.id });
+    await recordAdminAuditLog({
+      adminId: admin.id,
+      adminUsername: admin.username,
+      action: "admin.login",
+      targetType: "admin",
+      targetId: admin.id,
+      ipAddress: ip,
+    });
 
     return ok(admin, "Berhasil login sebagai admin");
   } catch (err) {
