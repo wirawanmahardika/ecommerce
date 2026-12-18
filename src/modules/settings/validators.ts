@@ -111,6 +111,12 @@ export const updateStoreSettingsSchema = z.object({
     .int("Ongkos kirim harus berupa bilangan bulat")
     .min(0, "Ongkos kirim tidak boleh negatif")
     .max(MAX_PG_INT, "Ongkos kirim terlalu besar"),
+  paymentExpiryHours: z.coerce
+    .number()
+    .int("Batas waktu pembayaran harus berupa bilangan bulat")
+    .min(1, "Batas waktu pembayaran minimal 1 jam")
+    .max(168, "Batas waktu pembayaran maksimal 168 jam (7 hari)")
+    .default(24),
   bankAccounts: z
     .array(bankAccountSchema)
     .max(10, "Maksimal 10 rekening bank")

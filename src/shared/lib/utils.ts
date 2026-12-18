@@ -14,6 +14,44 @@ export function formatDate(date: string | Date): string {
   }).format(new Date(date));
 }
 
+export function formatRemainingPaymentTime(
+  expiresAt: string | Date,
+  nowMs: number = Date.now()
+): { expired: boolean; label: string; isUrgent: boolean } {
+  const diffMs = new Date(expiresAt).getTime() - nowMs;
+  if (diffMs <= 0) {
+    return { expired: true, label: "Kedaluwarsa", isUrgent: true };
+  }
+
+  const totalMinutes = Math.ceil(diffMs / 60_000);
+  const days = Math.floor(totalMinutes / (60 * 24));
+  const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+  const minutes = totalMinutes % 60;
+
+  const isUrgent = diffMs <= 2 * 60 * 60 * 1000;
+
+  if (days > 0) {
+    return {
+      expired: false,
+      label: hours > 0 ? `${days} hari ${hours} jam lagi` : `${days} hari lagi`,
+      isUrgent: false,
+    };
+  }
+  if (hours > 0) {
+    return {
+      expired: false,
+      label:
+        minutes > 0 ? `${hours} jam ${minutes} menit lagi` : `${hours} jam lagi`,
+      isUrgent,
+    };
+  }
+  return {
+    expired: false,
+    label: `${Math.max(1, minutes)} menit lagi`,
+    isUrgent: true,
+  };
+}
+
 export function slugify(text: string): string {
   return text
     .toLowerCase()

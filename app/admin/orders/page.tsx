@@ -22,7 +22,11 @@ import PaginationBar, {
 } from "@/src/shared/ui/PaginationBar";
 import StatusBadge from "@/src/shared/ui/StatusBadge";
 import { useToast } from "@/src/shared/ui/ToastProvider";
-import { formatCurrency, formatDate } from "@/src/shared/lib/utils";
+import {
+  formatCurrency,
+  formatDate,
+  formatRemainingPaymentTime,
+} from "@/src/shared/lib/utils";
 
 interface OrderItem {
   id: number;
@@ -50,6 +54,7 @@ interface OrderRow {
   paymentMethod: "cod" | "transfer" | "qris";
   paymentStatus: "unpaid" | "waiting_verification" | "paid" | "rejected";
   paymentProofUrl?: string | null;
+  paymentExpiresAt?: string | null;
   paymentNote?: string | null;
   voucherCode?: string | null;
   discountAmount?: number;
@@ -102,6 +107,7 @@ export default function AdminOrdersPage() {
   const [pendingCancel, setPendingCancel] = useState<OrderRow | null>(null);
   const [pendingDelete, setPendingDelete] = useState<OrderRow | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [sweepingExpired, setSweepingExpired] = useState(false);
 
   const loadOrders = useCallback(() => {
     const params = new URLSearchParams({
@@ -248,6 +254,7 @@ export default function AdminOrdersPage() {
               ...prev,
               paymentStatus: action === "approve" ? "paid" : "rejected",
               paymentNote: json.data?.paymentNote ?? null,
+              paymentExpiresAt: json.data?.paymentExpiresAt ?? prev.paymentExpiresAt,
             }
           : prev
       );
@@ -288,6 +295,15 @@ export default function AdminOrdersPage() {
       label: order.paymentStatus,
       cls: "badge-ghost",
     };
+    const showDeadline =
+      order.status === "pending" &&
+      (order.paymentMethod === "transfer" || order.paymentMethod === "qris") &&
+      (order.paymentStatus === "unpaid" || order.paymentStatus === "rejected") &&
+      Boolean(order.paymentExpiresAt);
+    const remaining =
+      showDeadline && order.paymentExpiresAt
+        ? formatRemainingPaymentTime(order.paymentExpiresAt)
+        : null;
     return (
       <div className="flex flex-col gap-1">
         <span className="text-xs font-semibold uppercase tracking-wide text-base-content/70">
@@ -296,8 +312,47 @@ export default function AdminOrdersPage() {
         <span className={`badge badge-soft badge-xs font-semibold ${info.cls}`}>
           {info.label}
         </span>
+        {remaining && (
+          <span
+            className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+              remaining.expired || remaining.isUrgent
+                ? "text-error"
+                : "text-base-content/60"
+            }`}
+          >
+            <Clock className="h-3 w-3 shrink-0" />
+            {remaining.label}
+          </span>
+        )}
       </div>
     );
+  };
+
+  const handleSweepExpired = async () => {
+    setSweepingExpired(true);
+    try {
+      const res = await fetch("/api/orders/expire", { method: "POST" });
+      const json = await res.json();
+      if (!res.ok) {
+        toast(json.message ?? "Gagal memeriksa pesanan kedaluwarsa", "error");
+        return;
+      }
+      const count = Number(json.data?.expiredCount ?? 0);
+      toast(
+        json.message ??
+          (count > 0
+            ? `${count} pesanan kedaluwarsa dibatalkan otomatis`
+            : "Tidak ada pesanan yang melewati batas waktu pembayaran"),
+        count > 0 ? "success" : "info"
+      );
+      if (count > 0) {
+        loadOrders();
+      }
+    } catch {
+      toast("Terjadi kesalahan jaringan saat memeriksa pesanan kedaluwarsa", "error");
+    } finally {
+      setSweepingExpired(false);
+    }
   };
 
   const exportCsv = () => {
@@ -341,15 +396,26 @@ export default function AdminOrdersPage() {
             Pantau, proses transisi status, dan kelola pengiriman pesanan customer.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={exportCsv}
-          disabled={filteredOrders.length === 0}
-          className="btn btn-outline btn-sm gap-2 border-base-300"
-        >
-          <Download className="h-4 w-4" />
-          Export CSV
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleSweepExpired}
+            disabled={sweepingExpired}
+            className="btn btn-outline btn-sm gap-2 border-base-300"
+          >
+            <Clock className="h-4 w-4" />
+            {sweepingExpired ? "Memeriksa..." : "Cek Kedaluwarsa"}
+          </button>
+          <button
+            type="button"
+            onClick={exportCsv}
+            disabled={filteredOrders.length === 0}
+            className="btn btn-outline btn-sm gap-2 border-base-300"
+          >
+            <Download className="h-4 w-4" />
+            Export CSV
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
@@ -589,6 +655,27 @@ export default function AdminOrdersPage() {
 
                 {detailOrder.paymentMethod !== "cod" && (
                   <div className="space-y-2.5 text-xs">
+                    {detailOrder.status === "pending" &&
+                      (detailOrder.paymentStatus === "unpaid" ||
+                        detailOrder.paymentStatus === "rejected") &&
+                      detailOrder.paymentExpiresAt && (
+                        <div className="flex items-center gap-2 rounded-box bg-warning/10 px-3 py-2 text-warning">
+                          <Clock className="h-3.5 w-3.5 shrink-0" />
+                          <span>
+                            Batas pembayaran:{" "}
+                            <strong>
+                              {formatDate(detailOrder.paymentExpiresAt)}
+                            </strong>{" "}
+                            (
+                            {
+                              formatRemainingPaymentTime(
+                                detailOrder.paymentExpiresAt
+                              ).label
+                            }
+                            )
+                          </span>
+                        </div>
+                      )}
                     {detailOrder.paymentProofUrl ? (
                       <div className="flex items-center gap-3 rounded-box bg-base-200/70 p-2.5">
                         <a

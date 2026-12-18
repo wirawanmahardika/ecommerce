@@ -53,6 +53,7 @@ export const orders = pgTable(
       .notNull()
       .default("unpaid"),
     paymentProofUrl: text("payment_proof_url"),
+    paymentExpiresAt: timestamp("payment_expires_at"),
     paymentVerifiedAt: timestamp("payment_verified_at"),
     paymentNote: text("payment_note"),
     subtotal: integer("subtotal").notNull(),
@@ -68,6 +69,11 @@ export const orders = pgTable(
     index("orders_user_created_idx").on(table.userId, table.createdAt),
     index("orders_status_idx").on(table.status),
     index("orders_payment_status_idx").on(table.paymentStatus),
+    index("orders_expiry_sweep_idx").on(
+      table.status,
+      table.paymentStatus,
+      table.paymentExpiresAt
+    ),
   ]
 );
 

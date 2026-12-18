@@ -1,4 +1,16 @@
-import { and, count, eq, gte, inArray, ne, sql, sum } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  lte,
+  ne,
+  sql,
+  sum,
+} from "drizzle-orm";
 import {
   formatSavedAddress,
   getUserAddressForCheckout,
@@ -13,7 +25,10 @@ import {
   claimVoucherForOrder,
   releaseVoucherQuota,
 } from "@/src/modules/vouchers";
-import { getStoreShippingFee } from "@/src/modules/settings";
+import {
+  getStorePaymentExpiryHours,
+  getStoreShippingFee,
+} from "@/src/modules/settings";
 import { db, type DbTransaction } from "@/src/shared/db";
 import {
   AppError,
@@ -42,6 +57,110 @@ const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   cancelled: [],
 };
 
+const EXPIRABLE_PAYMENT_METHODS: PaymentMethod[] = ["transfer", "qris"];
+const EXPIRABLE_PAYMENT_STATUSES: PaymentStatus[] = ["unpaid", "rejected"];
+
+function computePaymentExpiryDate(
+  hours: number,
+  from: Date = new Date()
+): Date {
+  return new Date(from.getTime() + hours * 60 * 60 * 1000);
+}
+
+export async function expireOverdueOrders(options?: {
+  userId?: string;
+  orderId?: number;
+}): Promise<{ expiredCount: number; expiredOrderIds: number[] }> {
+  const now = new Date();
+  const conditions = [
+    eq(orders.status, "pending"),
+    inArray(orders.paymentMethod, EXPIRABLE_PAYMENT_METHODS),
+    inArray(orders.paymentStatus, EXPIRABLE_PAYMENT_STATUSES),
+    isNotNull(orders.paymentExpiresAt),
+    lte(orders.paymentExpiresAt, now),
+  ];
+
+  if (options?.userId) {
+    conditions.push(eq(orders.userId, options.userId));
+  }
+  if (options?.orderId != null) {
+    conditions.push(eq(orders.id, options.orderId));
+  }
+
+  const candidates = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(and(...conditions))
+    .orderBy(asc(orders.id))
+    .limit(200);
+
+  if (candidates.length === 0) {
+    return { expiredCount: 0, expiredOrderIds: [] };
+  }
+
+  const expiredOrderIds = await db.transaction(async (tx) => {
+    const cancelledIds: number[] = [];
+
+    for (const candidate of candidates) {
+      const [transitioned] = await tx
+        .update(orders)
+        .set({
+          status: "cancelled",
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(orders.id, candidate.id),
+            eq(orders.status, "pending"),
+            inArray(orders.paymentMethod, EXPIRABLE_PAYMENT_METHODS),
+            inArray(orders.paymentStatus, EXPIRABLE_PAYMENT_STATUSES),
+            isNotNull(orders.paymentExpiresAt),
+            lte(orders.paymentExpiresAt, now)
+          )
+        )
+        .returning({
+          id: orders.id,
+          voucherId: orders.voucherId,
+        });
+
+      if (!transitioned) {
+        continue;
+      }
+
+      const items = await tx
+        .select({
+          productId: orderItems.productId,
+          variantId: orderItems.variantId,
+          quantity: orderItems.quantity,
+        })
+        .from(orderItems)
+        .where(eq(orderItems.orderId, transitioned.id));
+
+      await restoreOrderItemsStock(tx, items);
+
+      if (transitioned.voucherId != null) {
+        await releaseVoucherQuota(tx, transitioned.voucherId);
+      }
+
+      await tx.insert(orderStatusHistory).values({
+        orderId: transitioned.id,
+        status: "cancelled",
+        note: "Pesanan dibatalkan otomatis karena melewati batas waktu pembayaran; stok produk dikembalikan otomatis",
+        actorName: "Sistem",
+      });
+
+      cancelledIds.push(transitioned.id);
+    }
+
+    return cancelledIds;
+  });
+
+  return {
+    expiredCount: expiredOrderIds.length,
+    expiredOrderIds,
+  };
+}
+
 export async function listOrders(
   params: {
     userId: string;
@@ -51,6 +170,9 @@ export async function listOrders(
   },
   pagination: PaginationParams
 ) {
+  await expireOverdueOrders(
+    params.isAdminScope ? undefined : { userId: params.userId }
+  );
   const countConditions = [];
   if (!params.isAdminScope) {
     countConditions.push(eq(orders.userId, params.userId));
@@ -192,7 +314,10 @@ export async function createOrder(
       discountAmount = claimed.discountAmount;
     }
 
-    const shippingFee = await getStoreShippingFee(tx);
+    const [shippingFee, paymentExpiryHours] = await Promise.all([
+      getStoreShippingFee(tx),
+      getStorePaymentExpiryHours(tx),
+    ]);
     const totalAmount = Math.max(0, subtotal - discountAmount) + shippingFee;
 
     const paymentMethod = input.paymentMethod ?? "cod";
@@ -204,6 +329,10 @@ export async function createOrder(
         : proofUrl
           ? "waiting_verification"
           : "unpaid";
+    const paymentExpiresAt =
+      paymentMethod === "cod"
+        ? null
+        : computePaymentExpiryDate(paymentExpiryHours);
 
     const [newOrder] = await tx
       .insert(orders)
@@ -216,6 +345,7 @@ export async function createOrder(
         paymentMethod,
         paymentStatus: initialPaymentStatus,
         paymentProofUrl: proofUrl,
+        paymentExpiresAt,
         subtotal,
         shippingFee,
         totalAmount,
@@ -236,7 +366,7 @@ export async function createOrder(
         ? ""
         : proofUrl
           ? " — bukti pembayaran diunggah, menunggu validasi admin"
-          : " — menunggu upload bukti pembayaran";
+          : ` — menunggu upload bukti pembayaran (batas bayar ${paymentExpiryHours} jam)`;
     const voucherInfo = appliedVoucherCode
       ? ` (Voucher: ${appliedVoucherCode})`
       : "";
@@ -263,6 +393,8 @@ export async function submitPaymentProof(params: {
 }) {
   const { orderId, userId, paymentProofUrl } = params;
 
+  await expireOverdueOrders({ orderId });
+
   const { updated, previousProofUrl } = await db.transaction(async (tx) => {
     const [existing] = await tx
       .select()
@@ -279,6 +411,16 @@ export async function submitPaymentProof(params: {
     }
 
     if (existing.status !== "pending") {
+      if (
+        existing.status === "cancelled" &&
+        existing.paymentExpiresAt &&
+        existing.paymentExpiresAt <= new Date()
+      ) {
+        throw new AppError(
+          "Batas waktu pembayaran telah berakhir dan pesanan dibatalkan otomatis",
+          400
+        );
+      }
       throw new AppError(
         "Bukti pembayaran hanya dapat diunggah untuk pesanan berstatus pending",
         400
@@ -334,6 +476,8 @@ export async function validateOrderPayment(params: {
   actor: SessionUser;
 }) {
   const { orderId, action, note, actor } = params;
+
+  await expireOverdueOrders({ orderId });
 
   return db.transaction(async (tx) => {
     const [existing] = await tx
@@ -394,6 +538,8 @@ export async function validateOrderPayment(params: {
 
     const rejectReason =
       note?.trim() || "Bukti pembayaran ditolak, silakan unggah ulang";
+    const paymentExpiryHours = await getStorePaymentExpiryHours(tx);
+    const refreshedExpiry = computePaymentExpiryDate(paymentExpiryHours);
 
     const [saved] = await tx
       .update(orders)
@@ -401,6 +547,7 @@ export async function validateOrderPayment(params: {
         paymentStatus: "rejected",
         paymentVerifiedAt: null,
         paymentNote: rejectReason,
+        paymentExpiresAt: refreshedExpiry,
         updatedAt: new Date(),
       })
       .where(eq(orders.id, orderId))
@@ -409,7 +556,7 @@ export async function validateOrderPayment(params: {
     await tx.insert(orderStatusHistory).values({
       orderId: saved.id,
       status: saved.status,
-      note: `Bukti pembayaran ditolak oleh admin: ${rejectReason}`,
+      note: `Bukti pembayaran ditolak oleh admin: ${rejectReason} (batas unggah ulang ${paymentExpiryHours} jam)`,
       actorId: actor.id,
       actorName: actor.username,
     });
@@ -426,6 +573,8 @@ export async function updateOrderStatus(params: {
   trackingNumber?: string | null;
 }) {
   const { orderId, nextStatus, actor, courier, trackingNumber } = params;
+
+  await expireOverdueOrders({ orderId });
 
   return db.transaction(async (tx) => {
     const [existing] = await tx
@@ -635,6 +784,8 @@ export async function assertVerifiedPurchase(
 }
 
 export async function getOrderAnalytics() {
+  await expireOverdueOrders();
+
   const sevenDaysAgo = new Date();
   sevenDaysAgo.setHours(0, 0, 0, 0);
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);

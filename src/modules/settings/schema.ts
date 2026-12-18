@@ -54,6 +54,9 @@ export const storeSettings = pgTable("store_settings", {
   shippingFee: integer("shipping_fee")
     .notNull()
     .default(DEFAULT_STORE_SETTINGS.shippingFee),
+  paymentExpiryHours: integer("payment_expiry_hours")
+    .notNull()
+    .default(DEFAULT_STORE_SETTINGS.paymentExpiryHours),
   bankAccounts: jsonb("bank_accounts")
     .$type<BankAccountSetting[]>()
     .notNull()

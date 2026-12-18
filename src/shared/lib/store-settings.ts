@@ -20,6 +20,7 @@ export interface StoreSettingsData {
   heroSubtitle: string;
   heroImageUrl: string | null;
   shippingFee: number;
+  paymentExpiryHours: number;
   bankAccounts: BankAccountSetting[];
   qrisMerchantName: string;
   qrisNmid: string;
@@ -44,6 +45,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettingsData = {
     "Belanja sneakers, pakaian, dan aksesoris original dengan pilihan pembayaran fleksibel via COD, Transfer Bank, atau QRIS.",
   heroImageUrl: null,
   shippingFee: 15000,
+  paymentExpiryHours: 24,
   bankAccounts: [
     {
       bankName: "BCA",

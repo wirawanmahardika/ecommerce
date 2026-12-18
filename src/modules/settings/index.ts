@@ -1,4 +1,5 @@
 export {
+  getStorePaymentExpiryHours,
   getStoreSettings,
   getStoreShippingFee,
   updateStoreSettings,

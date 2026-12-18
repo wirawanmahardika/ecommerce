@@ -517,28 +517,58 @@ export default function AdminSettingsPage() {
             </div>
           </div>
 
-          <fieldset className="fieldset max-w-xs">
-            <legend className="fieldset-legend">
-              Ongkos Kirim Flat (Rp) *
-            </legend>
-            <input
-              type="number"
-              required
-              min={0}
-              step={500}
-              value={form.shippingFee}
-              onChange={(e) =>
-                setForm((p) => ({
-                  ...p,
-                  shippingFee: Math.max(0, Number(e.target.value) || 0),
-                }))
-              }
-              className="input input-bordered w-full"
-            />
-            <p className="label text-xs text-base-content/55">
-              Isi 0 jika ingin mengaktifkan gratis ongkir.
-            </p>
-          </fieldset>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <fieldset className="fieldset">
+              <legend className="fieldset-legend">
+                Ongkos Kirim Flat (Rp) *
+              </legend>
+              <input
+                type="number"
+                required
+                min={0}
+                step={500}
+                value={form.shippingFee}
+                onChange={(e) =>
+                  setForm((p) => ({
+                    ...p,
+                    shippingFee: Math.max(0, Number(e.target.value) || 0),
+                  }))
+                }
+                className="input input-bordered w-full"
+              />
+              <p className="label text-xs text-base-content/55">
+                Isi 0 jika ingin mengaktifkan gratis ongkir.
+              </p>
+            </fieldset>
+
+            <fieldset className="fieldset">
+              <legend className="fieldset-legend">
+                Batas Waktu Bayar Transfer/QRIS (Jam) *
+              </legend>
+              <input
+                type="number"
+                required
+                min={1}
+                max={168}
+                step={1}
+                value={form.paymentExpiryHours}
+                onChange={(e) =>
+                  setForm((p) => ({
+                    ...p,
+                    paymentExpiryHours: Math.min(
+                      168,
+                      Math.max(1, Number(e.target.value) || 1)
+                    ),
+                  }))
+                }
+                className="input input-bordered w-full"
+              />
+              <p className="label text-xs text-base-content/55">
+                Pesanan belum dibayar otomatis dibatalkan &amp; stok kembali
+                setelah batas ini (1–168 jam).
+              </p>
+            </fieldset>
+          </div>
 
           {/* Bank Accounts */}
           <div className="space-y-3">

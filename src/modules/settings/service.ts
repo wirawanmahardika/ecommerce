@@ -38,6 +38,7 @@ function mapRowToSettings(
     heroSubtitle: row.heroSubtitle,
     heroImageUrl: row.heroImageUrl ?? null,
     shippingFee: row.shippingFee,
+    paymentExpiryHours: row.paymentExpiryHours,
     bankAccounts: Array.isArray(row.bankAccounts) ? row.bankAccounts : [],
     qrisMerchantName: row.qrisMerchantName,
     qrisNmid: row.qrisNmid,
@@ -67,6 +68,18 @@ export async function getStoreShippingFee(
     .limit(1);
 
   return row?.shippingFee ?? DEFAULT_STORE_SETTINGS.shippingFee;
+}
+
+export async function getStorePaymentExpiryHours(
+  executor: DbExecutor = db
+): Promise<number> {
+  const [row] = await executor
+    .select({ paymentExpiryHours: storeSettings.paymentExpiryHours })
+    .from(storeSettings)
+    .where(eq(storeSettings.id, SINGLETON_ID))
+    .limit(1);
+
+  return row?.paymentExpiryHours ?? DEFAULT_STORE_SETTINGS.paymentExpiryHours;
 }
 
 export async function updateStoreSettings(
@@ -100,6 +113,7 @@ export async function updateStoreSettings(
       heroSubtitle: input.heroSubtitle,
       heroImageUrl: input.heroImageUrl ?? null,
       shippingFee: input.shippingFee,
+      paymentExpiryHours: input.paymentExpiryHours,
       bankAccounts: input.bankAccounts,
       qrisMerchantName: input.qrisMerchantName,
       qrisNmid: input.qrisNmid,
@@ -128,6 +142,7 @@ export async function updateStoreSettings(
           heroSubtitle: values.heroSubtitle,
           heroImageUrl: values.heroImageUrl,
           shippingFee: values.shippingFee,
+          paymentExpiryHours: values.paymentExpiryHours,
           bankAccounts: values.bankAccounts,
           qrisMerchantName: values.qrisMerchantName,
           qrisNmid: values.qrisNmid,

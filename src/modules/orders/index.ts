@@ -3,6 +3,7 @@ export {
   canUserAccessPaymentProof,
   createOrder,
   deleteOrder,
+  expireOverdueOrders,
   getOrderAnalytics,
   listOrders,
   submitPaymentProof,

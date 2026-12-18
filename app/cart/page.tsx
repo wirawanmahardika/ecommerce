@@ -816,8 +816,12 @@ export default function CartPage() {
                         <span className="text-xs font-extrabold text-base-content">
                           Lampiran Bukti Pembayaran (Opsional saat ini)
                         </span>
-                        <span className="text-[11px] text-base-content/55">
-                          Dapat diunggah sekarang atau menyusul di Pesanan Saya
+                        <span className="text-[11px] text-base-content/60">
+                          Unggah sekarang atau maksimal{" "}
+                          <strong className="text-base-content">
+                            {settings.paymentExpiryHours} jam
+                          </strong>{" "}
+                          di Pesanan Saya (otomatis batal jika melewati batas)
                         </span>
                       </div>
 
