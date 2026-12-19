@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, Printer, Scissors, Truck } from "lucide-react";
@@ -32,7 +32,7 @@ interface LabelOrder {
   }>;
 }
 
-export default function AdminShippingLabelPage() {
+function AdminShippingLabelContent() {
   const params = useParams<{ id: string }>();
   const { settings } = useStoreSettings();
   const [order, setOrder] = useState<LabelOrder | null>(null);
@@ -239,5 +239,19 @@ export default function AdminShippingLabelPage() {
         </div>
       </article>
     </div>
+  );
+}
+
+export default function AdminShippingLabelPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-base-200">
+          <span className="loading loading-spinner loading-lg text-primary" />
+        </div>
+      }
+    >
+      <AdminShippingLabelContent />
+    </Suspense>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
@@ -75,7 +75,7 @@ interface ProductReviewItem {
   reviewerUsername: string;
 }
 
-export default function ProductDetailPage() {
+function ProductDetailContent() {
   const params = useParams<{ slug: string }>();
   const slug = params?.slug ?? "";
   const router = useRouter();
@@ -1029,5 +1029,28 @@ export default function ProductDetailPage() {
 
       <Footer />
     </div>
+  );
+}
+
+export default function ProductDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen flex-col bg-base-200">
+          <div className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+              <div className="skeleton aspect-square w-full rounded-3xl lg:col-span-6" />
+              <div className="space-y-4 lg:col-span-6">
+                <div className="skeleton h-8 w-2/3 rounded-xl" />
+                <div className="skeleton h-10 w-1/3 rounded-xl" />
+                <div className="skeleton h-40 w-full rounded-2xl" />
+              </div>
+            </div>
+          </div>
+        </div>
+      }
+    >
+      <ProductDetailContent />
+    </Suspense>
   );
 }

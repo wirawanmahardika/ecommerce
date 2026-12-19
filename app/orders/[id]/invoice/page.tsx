@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, Printer } from "lucide-react";
@@ -55,7 +55,7 @@ const PAYMENT_STATUS_LABEL: Record<InvoiceOrder["paymentStatus"], string> = {
   rejected: "Bukti Ditolak",
 };
 
-export default function OrderInvoicePage() {
+function OrderInvoiceContent() {
   const params = useParams<{ id: string }>();
   const { settings } = useStoreSettings();
   const [order, setOrder] = useState<InvoiceOrder | null>(null);
@@ -340,5 +340,19 @@ export default function OrderInvoicePage() {
         </footer>
       </article>
     </div>
+  );
+}
+
+export default function OrderInvoicePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-base-200">
+          <span className="loading loading-spinner loading-lg text-primary" />
+        </div>
+      }
+    >
+      <OrderInvoiceContent />
+    </Suspense>
   );
 }
