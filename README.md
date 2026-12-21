@@ -48,7 +48,8 @@ pending ──▶ processing ──▶ shipped ──▶ delivered ──▶ com
 - **Pemenuhan Pengiriman**: Input kurir & nomor resi, serta cetak **Label Pengiriman** siap tempel (dilengkapi informasi pengirim/penerima, daftar isi paket & SKU, serta penanda tegas **COD — Tagih Tunai** vs **Non-COD**).
 - **Arsip Pesanan & Pelaporan Keuangan**: Pesanan tidak dihapus permanen melainkan diarsipkan demi menjaga integritas pembukuan. Dashboard menampilkan **Pendapatan Bersih** (mengecualikan pesanan batal dan mengurangi nilai refund), tren 7 hari, peringatan pesanan tertunda, retur aktif, serta stok menipis. Laporan pesanan juga dapat diekspor ke **CSV** lengkap dengan rincian keuangan.
 - **Pengaturan Toko Terpusat**: Admin dapat mengubah identitas toko, banner beranda, rekening bank & QRIS, tarif ongkir per zona, batas waktu bayar, hari *auto-complete*, dan batas hari pengajuan retur tanpa menyentuh kode.
-- **Notifikasi In-App & Integrasi Eksternal**: Notifikasi real-time dua arah untuk pelanggan dan admin, dengan dukungan opsional pengiriman email (Resend) dan webhook (mis. WhatsApp/Slack) melalui variabel lingkungan.
+- **Notifikasi In-App & Integrasi Eksternal**: Notifikasi real-time dua arah untuk pelanggan dan admin, **integrasi WhatsApp bawaan** (`/admin/whatsapp` berbasis Baileys), email transaksional otomatis (Gmail SMTP / Resend), serta dukungan opsional webhook eksternal.
+- **Keandalan & Operasional Produksi**: Dilengkapi *rate limiting*, *audit log*, kompresi/pemrosesan gambar otomatis (`sharp`), endpoint health check (`GET /api/health`), serta endpoint maintenance terjadwal (`POST /api/cron/maintenance`).
 
 ---
 
@@ -58,7 +59,9 @@ pending ──▶ processing ──▶ shipped ──▶ delivered ──▶ com
 - **Framework**: Next.js 16 (App Router) + React 19
 - **UI**: Tailwind CSS v4 + DaisyUI v5 + Lucide Icons
 - **Database**: PostgreSQL + Drizzle ORM
-- **Media Storage**: S3-Compatible Object Storage (RustFS / MinIO / AWS S3)
+- **Media Storage & Processing**: S3-Compatible Object Storage (RustFS / MinIO / AWS S3) + Sharp
+- **Integrasi & Notifikasi**: Baileys (WhatsApp), Nodemailer (SMTP) / Resend API
+- **Testing & Performance**: `bun test` (unit & integration) + Grafana k6 (+ optional Prometheus & Grafana stack)
 
 ---
 
@@ -89,9 +92,12 @@ S3_SECRET_ACCESS_KEY=your-secret-access-key
 ```
 
 **Variabel opsional (untuk produksi):**
-- `NEXT_PUBLIC_APP_URL`: URL publik aplikasi untuk tautan reset password & verifikasi email.
-- `RESEND_API_KEY` & `EMAIL_FROM`: Aktifkan pengiriman email transaksional otomatis (tanpa variabel ini, tautan reset/verifikasi tampil di log server & mode pengembangan).
-- `NOTIFICATION_WEBHOOK_URL` / `WHATSAPP_WEBHOOK_URL` & `NOTIFICATION_WEBHOOK_SECRET`: Teruskan notifikasi pesanan ke layanan WhatsApp atau otomasi eksternal.
+- `APP_URL`: URL publik aplikasi (`https://...` di production) untuk tautan reset password & verifikasi email (`NEXT_PUBLIC_APP_URL` tetap didukung untuk kompatibilitas mundur).
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, & `EMAIL_FROM`: Aktifkan pengiriman email transaksional via Gmail SMTP (gunakan App Password Google).
+- `RESEND_API_KEY`: Alternatif pengiriman email via Resend API (dipakai jika `SMTP_USER`/`SMTP_PASS` kosong).
+- `S3_PUBLIC_URL` & `S3_USE_PRESIGNED_REDIRECT`: Opsional untuk CDN/base URL publik aset non-privat atau redirect *presigned URL* pada `/api/files/[...key]`.
+- `CRON_SECRET`: Token rahasia (min. 32 karakter) untuk mengamankan endpoint cron job `POST /api/cron/maintenance`.
+- `NOTIFICATION_WEBHOOK_URL` / `WHATSAPP_WEBHOOK_URL` & `NOTIFICATION_WEBHOOK_SECRET`: Opsional untuk meneruskan notifikasi pesanan ke layanan otomasi/webhook eksternal.
 
 ### 3. Sinkronisasi Database & Data Awal
 ```bash
@@ -117,6 +123,47 @@ Aplikasi dapat diakses di [http://localhost:4000](http://localhost:4000).
 
 ---
 
+## Testing & Performance Testing (k6)
+
+### Unit & Integration Tests
+```bash
+bun run test              # Menjalankan seluruh test (unit + integration)
+bun run test:unit         # Hanya unit test (tests/unit)
+bun run test:integration  # Hanya integration test (tests/integration)
+```
+
+### Load & Performance Testing (Grafana k6)
+Pastikan server aplikasi sudah berjalan (disarankan *production build*):
+
+```bash
+bun run build
+bun run start -- -p 4000
+```
+
+Kemudian jalankan skenario k6 yang tersedia:
+
+```bash
+bun run perf:smoke           # Verifikasi cepat 1 VU (20 detik)
+bun run perf:load            # Simulasi beban harian (hingga 50 VU)
+bun run perf:stress          # Mencari breaking point (hingga 150 VU)
+bun run perf:spike           # Simulasi lonjakan mendadak (flash sale)
+bun run perf:flow            # Uji alur keranjang terautentikasi
+bun run perf:dashboard       # Load test + built-in k6 Web Dashboard & ekspor HTML
+```
+
+Untuk visualisasi metrik lengkap & historis dengan **Prometheus + Grafana**:
+
+```bash
+bun run perf:grafana:up      # Jalankan stack Prometheus + Grafana (http://localhost:3001)
+bun run perf:load:grafana    # Jalankan load test & kirim metrik ke Prometheus
+bun run perf:stress:grafana  # Jalankan stress test & kirim metrik ke Prometheus
+bun run perf:grafana:down    # Hentikan stack Prometheus + Grafana
+```
+
+Detail skenario, variabel environment k6 (`BASE_URL`, `K6_ENABLE_MUTATION`, dll.), dan catatan rate limiter dapat dilihat di [perf/README.md](./perf/README.md).
+
+---
+
 ## Perintah Penting
 
 | Perintah | Keterangan |
@@ -126,5 +173,16 @@ Aplikasi dapat diakses di [http://localhost:4000](http://localhost:4000).
 | `bun run start` | Menjalankan hasil build production |
 | `bun run db:push --force` | Sinkronisasi skema Drizzle ke PostgreSQL |
 | `bun run db:seed` | Mengisi data awal (akun demo, brand, kategori, produk) |
+| `bun run test` | Menjalankan seluruh unit & integration test |
+| `bun run test:unit` | Menjalankan unit test saja |
+| `bun run test:integration` | Menjalankan integration test saja |
+| `bun run perf:smoke` | Menjalankan smoke test k6 (1 VU) |
+| `bun run perf:load` | Menjalankan load test k6 (hingga 50 VU) |
+| `bun run perf:stress` | Menjalankan stress test k6 (hingga 150 VU) |
+| `bun run perf:spike` | Menjalankan spike test k6 |
+| `bun run perf:flow` | Menjalankan uji alur keranjang k6 |
+| `bun run perf:dashboard` | Menjalankan load test k6 dengan Web Dashboard & laporan HTML |
+| `bun run perf:grafana:up` | Menyalakan stack Prometheus + Grafana untuk k6 |
+| `bun run perf:grafana:down` | Mematikan stack Prometheus + Grafana |
 | `bun run lint` | Menjalankan ESLint (termasuk pengecekan batas modul) |
 | `bunx tsc --noEmit` | Pengecekan tipe TypeScript |
