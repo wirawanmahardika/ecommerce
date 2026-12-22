@@ -3,6 +3,7 @@ import { check, group, sleep } from "k6";
 import {
   BASE_URL,
   buildHeaders,
+  createSummaryHandler,
   fetchSeedProducts,
   pickRandom,
   safeJson,
@@ -13,7 +14,7 @@ import {
  * Jalankan: bun run perf:smoke
  */
 export const options = {
-  vus: 1,
+  vus: Number(__ENV.K6_VUS || 1),
   duration: __ENV.K6_DURATION || "20s",
   thresholds: {
     http_req_failed: ["rate<0.01"],
@@ -27,12 +28,13 @@ export const options = {
 };
 
 export function setup() {
-  const products = fetchSeedProducts();
+  const products = fetchSeedProducts({ inStockOnly: true, limit: 20 });
   return { products };
 }
 
 export default function (data) {
   const headers = buildHeaders();
+  const product = pickRandom(data.products);
 
   group("Health & Store Settings", () => {
     const healthRes = http.get(`${BASE_URL}/api/health`, {
@@ -72,7 +74,6 @@ export default function (data) {
       "products array": (r) => Array.isArray(safeJson(r)?.data),
     });
 
-    const product = pickRandom(data.products);
     if (product) {
       const detailRes = http.get(`${BASE_URL}/api/products/${product.slug}`, {
         headers,
@@ -98,7 +99,18 @@ export default function (data) {
     check(tokoRes, {
       "toko status 200": (r) => r.status === 200,
     });
+
+    if (product) {
+      const ssrDetailRes = http.get(`${BASE_URL}/toko/${product.slug}`, {
+        tags: { name: "GET /toko/:slug" },
+      });
+      check(ssrDetailRes, {
+        "toko detail status 200": (r) => r.status === 200,
+      });
+    }
   });
 
   sleep(1);
 }
+
+export const handleSummary = createSummaryHandler("smoke");

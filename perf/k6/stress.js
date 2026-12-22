@@ -3,6 +3,7 @@ import { check, sleep } from "k6";
 import {
   BASE_URL,
   buildHeaders,
+  createSummaryHandler,
   fetchSeedProducts,
   pickRandom,
 } from "./lib/config.js";
@@ -31,7 +32,7 @@ export const options = {
 };
 
 export function setup() {
-  return { products: fetchSeedProducts() };
+  return { products: fetchSeedProducts({ inStockOnly: true, limit: 20 }) };
 }
 
 export default function (data) {
@@ -77,3 +78,5 @@ export default function (data) {
 
   sleep(0.5);
 }
+
+export const handleSummary = createSummaryHandler("stress");

@@ -4,11 +4,41 @@
   "tags": ["k6", "performance", "tokosedia"],
   "timezone": "browser",
   "schemaVersion": 40,
-  "version": 1,
+  "version": 2,
   "refresh": "5s",
   "time": {
     "from": "now-15m",
     "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "test_type",
+        "label": "Test Type",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "prometheus-k6" },
+        "query": "label_values(k6_http_reqs_total, test_type)",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "refresh": 2,
+        "sort": 1,
+        "current": { "selected": true, "text": ["All"], "value": ["$__all"] }
+      },
+      {
+        "name": "endpoint",
+        "label": "Endpoint",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "prometheus-k6" },
+        "query": "label_values(k6_http_reqs_total{test_type=~\"$test_type\"}, name)",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "refresh": 2,
+        "sort": 1,
+        "current": { "selected": true, "text": ["All"], "value": ["$__all"] }
+      }
+    ]
   },
   "panels": [
     {
@@ -20,7 +50,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(k6_vus)"
+          "expr": "max(k6_vus{test_type=~\"$test_type\"})"
         }
       ],
       "fieldConfig": {
@@ -47,7 +77,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(k6_http_reqs_total[30s]))"
+          "expr": "sum(rate(k6_http_reqs_total{test_type=~\"$test_type\", name=~\"$endpoint\"}[30s]))"
         }
       ],
       "fieldConfig": {
@@ -65,18 +95,18 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(k6_http_req_duration_p95)"
+          "expr": "histogram_quantile(0.95, sum(rate(k6_http_req_duration_seconds{test_type=~\"$test_type\", name=~\"$endpoint\"}[30s]))) or (avg(k6_http_req_duration_p95{test_type=~\"$test_type\", name=~\"$endpoint\"}) / 1000)"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "ms",
+          "unit": "s",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               { "color": "green", "value": null },
-              { "color": "yellow", "value": 500 },
-              { "color": "red", "value": 1000 }
+              { "color": "yellow", "value": 0.5 },
+              { "color": "red", "value": 1 }
             ]
           }
         }
@@ -91,7 +121,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "avg(k6_http_req_failed_rate) * 100"
+          "expr": "((sum(rate(k6_http_reqs_total{test_type=~\"$test_type\", name=~\"$endpoint\", expected_response=\"false\"}[30s])) or vector(0)) / clamp_min(sum(rate(k6_http_reqs_total{test_type=~\"$test_type\", name=~\"$endpoint\"}[30s])), 1e-9)) * 100"
         }
       ],
       "fieldConfig": {
@@ -117,15 +147,30 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(k6_http_reqs_total[15s]))",
+          "expr": "sum(rate(k6_http_reqs_total{test_type=~\"$test_type\", name=~\"$endpoint\"}[15s]))",
           "legendFormat": "Req/s"
         },
         {
           "refId": "B",
-          "expr": "max(k6_vus)",
+          "expr": "max(k6_vus{test_type=~\"$test_type\"})",
           "legendFormat": "VUs"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "VUs" },
+            "properties": [
+              { "id": "unit", "value": "short" },
+              { "id": "custom.axisPlacement", "value": "right" },
+              { "id": "custom.axisLabel", "value": "VUs" }
+            ]
+          }
+        ]
+      }
     },
     {
       "id": 6,
@@ -136,28 +181,28 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "avg(k6_http_req_duration_p50)",
+          "expr": "histogram_quantile(0.50, sum(rate(k6_http_req_duration_seconds{test_type=~\"$test_type\", name=~\"$endpoint\"}[30s]))) or (avg(k6_http_req_duration_p50{test_type=~\"$test_type\", name=~\"$endpoint\"}) / 1000)",
           "legendFormat": "p50"
         },
         {
           "refId": "B",
-          "expr": "avg(k6_http_req_duration_p90)",
+          "expr": "histogram_quantile(0.90, sum(rate(k6_http_req_duration_seconds{test_type=~\"$test_type\", name=~\"$endpoint\"}[30s]))) or (avg(k6_http_req_duration_p90{test_type=~\"$test_type\", name=~\"$endpoint\"}) / 1000)",
           "legendFormat": "p90"
         },
         {
           "refId": "C",
-          "expr": "avg(k6_http_req_duration_p95)",
+          "expr": "histogram_quantile(0.95, sum(rate(k6_http_req_duration_seconds{test_type=~\"$test_type\", name=~\"$endpoint\"}[30s]))) or (avg(k6_http_req_duration_p95{test_type=~\"$test_type\", name=~\"$endpoint\"}) / 1000)",
           "legendFormat": "p95"
         },
         {
           "refId": "D",
-          "expr": "avg(k6_http_req_duration_p99)",
+          "expr": "histogram_quantile(0.99, sum(rate(k6_http_req_duration_seconds{test_type=~\"$test_type\", name=~\"$endpoint\"}[30s]))) or (avg(k6_http_req_duration_p99{test_type=~\"$test_type\", name=~\"$endpoint\"}) / 1000)",
           "legendFormat": "p99"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "ms"
+          "unit": "s"
         }
       }
     },
@@ -170,32 +215,90 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "avg by (name) (k6_http_req_duration_p95)",
+          "expr": "histogram_quantile(0.95, sum by (name) (rate(k6_http_req_duration_seconds{test_type=~\"$test_type\", name=~\"$endpoint\"}[30s]))) or (avg by (name) (k6_http_req_duration_p95{test_type=~\"$test_type\", name=~\"$endpoint\"}) / 1000)",
           "legendFormat": "{{name}}"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "ms"
+          "unit": "s"
         }
       }
     },
     {
       "id": 8,
       "type": "timeseries",
-      "title": "Checks Pass Rate & HTTP Failure Rate",
+      "title": "HTTP Status Code Breakdown (Req/s)",
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
       "datasource": { "type": "prometheus", "uid": "prometheus-k6" },
       "targets": [
         {
           "refId": "A",
-          "expr": "avg(k6_checks_rate) * 100",
+          "expr": "sum by (status) (rate(k6_http_reqs_total{test_type=~\"$test_type\", name=~\"$endpoint\"}[30s]))",
+          "legendFormat": "HTTP {{status}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Custom Domain Latency p95 (Catalog / Auth / SSR / Cart)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 20 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-k6" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum(rate(k6_tokosedia_catalog_duration_seconds{test_type=~\"$test_type\"}[30s]))) or (avg(k6_tokosedia_catalog_duration_p95{test_type=~\"$test_type\"}) / 1000)",
+          "legendFormat": "Catalog API p95"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum(rate(k6_tokosedia_auth_api_duration_seconds{test_type=~\"$test_type\"}[30s]))) or (avg(k6_tokosedia_auth_api_duration_p95{test_type=~\"$test_type\"}) / 1000)",
+          "legendFormat": "Auth API p95"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.95, sum(rate(k6_tokosedia_ssr_duration_seconds{test_type=~\"$test_type\"}[30s]))) or (avg(k6_tokosedia_ssr_duration_p95{test_type=~\"$test_type\"}) / 1000)",
+          "legendFormat": "SSR Pages p95"
+        },
+        {
+          "refId": "D",
+          "expr": "histogram_quantile(0.95, sum(rate(k6_tokosedia_cart_mutation_duration_seconds{test_type=~\"$test_type\"}[30s]))) or (avg(k6_tokosedia_cart_mutation_duration_p95{test_type=~\"$test_type\"}) / 1000)",
+          "legendFormat": "Cart Mutation p95"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Checks Pass Rate & Dropped Iterations",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 20 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-k6" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "avg(k6_checks_rate{test_type=~\"$test_type\"}) * 100",
           "legendFormat": "Checks Pass %"
         },
         {
           "refId": "B",
-          "expr": "avg(k6_http_req_failed_rate) * 100",
+          "expr": "((sum(rate(k6_http_reqs_total{test_type=~\"$test_type\", name=~\"$endpoint\", expected_response=\"false\"}[30s])) or vector(0)) / clamp_min(sum(rate(k6_http_reqs_total{test_type=~\"$test_type\", name=~\"$endpoint\"}[30s])), 1e-9)) * 100",
           "legendFormat": "HTTP Failed %"
+        },
+        {
+          "refId": "C",
+          "expr": "sum(rate(k6_dropped_iterations_total{test_type=~\"$test_type\"}[30s]))",
+          "legendFormat": "Dropped Iter/s"
         }
       ],
       "fieldConfig": {
@@ -203,6 +306,87 @@
           "unit": "percent",
           "min": 0,
           "max": 100
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Dropped Iter/s" },
+            "properties": [
+              { "id": "unit", "value": "short" },
+              { "id": "custom.axisPlacement", "value": "right" },
+              { "id": "custom.axisLabel", "value": "Dropped/s" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 11,
+      "type": "table",
+      "title": "Endpoint Performance Summary",
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 28 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-k6" },
+      "targets": [
+        {
+          "refId": "A",
+          "instant": true,
+          "format": "table",
+          "expr": "sum by (name) (rate(k6_http_reqs_total{test_type=~\"$test_type\", name=~\"$endpoint\"}[1m]))"
+        },
+        {
+          "refId": "B",
+          "instant": true,
+          "format": "table",
+          "expr": "histogram_quantile(0.95, sum by (name) (rate(k6_http_req_duration_seconds{test_type=~\"$test_type\", name=~\"$endpoint\"}[1m]))) or (avg by (name) (k6_http_req_duration_p95{test_type=~\"$test_type\", name=~\"$endpoint\"}) / 1000)"
+        }
+      ],
+      "transformations": [
+        { "id": "merge", "options": {} },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": { "Time": true },
+            "renameByName": {
+              "name": "Endpoint",
+              "Value #A": "Req/s",
+              "Value #B": "p95 Latency"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Req/s" },
+            "properties": [{ "id": "unit", "value": "reqps" }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "p95 Latency" },
+            "properties": [{ "id": "unit", "value": "s" }]
+          }
+        ]
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Network I/O (Received vs Sent)",
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 28 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-k6" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(k6_data_received_total{test_type=~\"$test_type\"}[30s]))",
+          "legendFormat": "Data Received"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(k6_data_sent_total{test_type=~\"$test_type\"}[30s]))",
+          "legendFormat": "Data Sent"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps"
         }
       }
     }

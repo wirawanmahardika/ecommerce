@@ -21,12 +21,17 @@
     "perf:load": "k6 run perf/k6/load.js",
     "perf:stress": "k6 run perf/k6/stress.js",
     "perf:spike": "k6 run perf/k6/spike.js",
+    "perf:soak": "k6 run perf/k6/soak.js",
     "perf:flow": "k6 run perf/k6/checkout-flow.js",
     "perf:dashboard": "mkdir -p perf/reports && K6_WEB_DASHBOARD=true K6_WEB_DASHBOARD_EXPORT=perf/reports/latest-report.html k6 run perf/k6/load.js",
     "perf:grafana:up": "docker compose -f perf/docker-compose.yml up -d",
     "perf:grafana:down": "docker compose -f perf/docker-compose.yml down",
-    "perf:load:grafana": "K6_PROMETHEUS_RW_SERVER_URL=http://localhost:9090/api/v1/write K6_PROMETHEUS_RW_TREND_STATS=p(50),p(90),p(95),p(99) k6 run -o experimental-prometheus-rw perf/k6/load.js",
-    "perf:stress:grafana": "K6_PROMETHEUS_RW_SERVER_URL=http://localhost:9090/api/v1/write K6_PROMETHEUS_RW_TREND_STATS=p(50),p(90),p(95),p(99) k6 run -o experimental-prometheus-rw perf/k6/stress.js"
+    "perf:smoke:grafana": "K6_PROMETHEUS_RW_SERVER_URL=http://localhost:9090/api/v1/write K6_PROMETHEUS_RW_TREND_AS_NATIVE_HISTOGRAM=true k6 run -o experimental-prometheus-rw perf/k6/smoke.js",
+    "perf:load:grafana": "K6_PROMETHEUS_RW_SERVER_URL=http://localhost:9090/api/v1/write K6_PROMETHEUS_RW_TREND_AS_NATIVE_HISTOGRAM=true k6 run -o experimental-prometheus-rw perf/k6/load.js",
+    "perf:stress:grafana": "K6_PROMETHEUS_RW_SERVER_URL=http://localhost:9090/api/v1/write K6_PROMETHEUS_RW_TREND_AS_NATIVE_HISTOGRAM=true k6 run -o experimental-prometheus-rw perf/k6/stress.js",
+    "perf:spike:grafana": "K6_PROMETHEUS_RW_SERVER_URL=http://localhost:9090/api/v1/write K6_PROMETHEUS_RW_TREND_AS_NATIVE_HISTOGRAM=true k6 run -o experimental-prometheus-rw perf/k6/spike.js",
+    "perf:soak:grafana": "K6_PROMETHEUS_RW_SERVER_URL=http://localhost:9090/api/v1/write K6_PROMETHEUS_RW_TREND_AS_NATIVE_HISTOGRAM=true k6 run -o experimental-prometheus-rw perf/k6/soak.js",
+    "perf:flow:grafana": "K6_PROMETHEUS_RW_SERVER_URL=http://localhost:9090/api/v1/write K6_PROMETHEUS_RW_TREND_AS_NATIVE_HISTOGRAM=true k6 run -o experimental-prometheus-rw perf/k6/checkout-flow.js"
   },
   "dependencies": {
     "@whiskeysockets/baileys": "^7.2.4",
