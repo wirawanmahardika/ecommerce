@@ -4,49 +4,20 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  ArrowRight,
-  ChevronDown,
-  Compass,
-  Home,
-  LogOut,
-  MapPin,
-  Minus,
-  Package,
-  Plus,
   Search,
   ShieldCheck,
   ShoppingBag,
-  ShoppingCart,
   Sparkles,
-  Trash2,
   Truck,
-  User,
   X,
 } from "lucide-react";
 import { NotificationBell } from "../ui/NotificationBell";
 import { formatCurrency } from "../lib/utils";
 import { useStoreSettings } from "../ui/StoreSettingsProvider";
-
-interface NavUser {
-  id: string;
-  username: string;
-  fullname: string;
-  avatarUrl?: string | null;
-  role?: string;
-}
-
-interface MiniCartItem {
-  id: number;
-  productId: number;
-  variantId: number | null;
-  quantity: number;
-  name: string;
-  slug: string;
-  variantName: string | null;
-  price: number;
-  stock: number;
-  imageUrl: string | null;
-}
+import type { MiniCartItem, NavUser } from "./navbar/navbar.contract";
+import NavbarUserMenu from "./navbar/NavbarUserMenu";
+import MiniCartDrawer from "./navbar/MiniCartDrawer";
+import MobileBottomDock from "./navbar/MobileBottomDock";
 
 export function notifyCartUpdated() {
   if (typeof window !== "undefined") {
@@ -113,11 +84,6 @@ export default function Navbar({
   const displayCartCount =
     cartCountOverride !== undefined ? cartCountOverride : cartCount;
 
-  const miniSubtotal = cartItems.reduce(
-    (sum, item) => sum + item.price * item.quantity,
-    0
-  );
-
   const handleLogout = async () => {
     setUserMenuOpen(false);
     await fetch("/api/auth/logout", { method: "POST" });
@@ -173,15 +139,6 @@ export default function Navbar({
     { href: "/toko", label: "Katalog" },
     ...(user ? [{ href: "/profile", label: "Pesanan & Akun" }] : []),
   ];
-
-  const initials = user?.fullname
-    ? user.fullname
-        .split(" ")
-        .slice(0, 2)
-        .map((part) => part[0])
-        .join("")
-        .toUpperCase()
-    : "U";
 
   return (
     <>
@@ -320,99 +277,14 @@ export default function Navbar({
             )}
 
             {user ? (
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setUserMenuOpen((prev) => !prev)}
-                  className="flex h-10.5 items-center gap-2 rounded-full border border-base-300/90 bg-base-100 py-1 pr-3 pl-1.5 text-left transition hover:border-primary/40 hover:bg-base-200/60"
-                >
-                  {user.avatarUrl ? (
-                    <img
-                      src={user.avatarUrl}
-                      alt={user.fullname}
-                      className="h-7.5 w-7.5 rounded-full object-cover"
-                    />
-                  ) : (
-                    <span className="flex h-7.5 w-7.5 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
-                      {initials}
-                    </span>
-                  )}
-                  <span className="hidden max-w-28 truncate text-xs font-semibold text-base-content sm:inline">
-                    {user.username}
-                  </span>
-                  <ChevronDown className="h-3.5 w-3.5 text-base-content/50" />
-                </button>
-
-                {userMenuOpen && (
-                  <>
-                    <div
-                      onClick={() => setUserMenuOpen(false)}
-                      className="fixed inset-0 z-40"
-                    />
-                    <div className="absolute right-0 z-50 mt-2 w-64 overflow-hidden rounded-2xl border border-base-300 bg-base-100 p-2 shadow-xl">
-                      <div className="border-b border-base-200 px-3 py-2.5">
-                        <p className="truncate text-sm font-bold text-base-content">
-                          {user.fullname}
-                        </p>
-                        <p className="truncate text-xs text-base-content/55">
-                          @{user.username}
-                        </p>
-                      </div>
-                      <div className="space-y-0.5 py-1.5">
-                        <Link
-                          href="/profile?tab=orders"
-                          onClick={() => setUserMenuOpen(false)}
-                          className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-base-content/85 transition hover:bg-base-200"
-                        >
-                          <Package className="h-4 w-4 text-primary" />
-                          Pesanan Saya
-                        </Link>
-                        <Link
-                          href="/profile?tab=addresses"
-                          onClick={() => setUserMenuOpen(false)}
-                          className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-base-content/85 transition hover:bg-base-200"
-                        >
-                          <MapPin className="h-4 w-4 text-primary" />
-                          Buku Alamat
-                        </Link>
-                        <Link
-                          href="/profile?tab=account"
-                          onClick={() => setUserMenuOpen(false)}
-                          className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-base-content/85 transition hover:bg-base-200"
-                        >
-                          <User className="h-4 w-4 text-primary" />
-                          Pengaturan Profil
-                        </Link>
-                        <Link
-                          href="/cart"
-                          onClick={() => setUserMenuOpen(false)}
-                          className="flex items-center justify-between rounded-xl px-3 py-2 text-sm font-medium text-base-content/85 transition hover:bg-base-200"
-                        >
-                          <span className="flex items-center gap-2.5">
-                            <ShoppingCart className="h-4 w-4 text-primary" />
-                            Halaman Checkout
-                          </span>
-                          {displayCartCount > 0 && (
-                            <span className="badge badge-soft badge-primary badge-xs font-bold">
-                              {displayCartCount}
-                            </span>
-                          )}
-                        </Link>
-                      </div>
-                      <div className="border-t border-base-200 pt-1.5">
-                        <button
-                          type="button"
-                          onClick={handleLogout}
-                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold text-error transition hover:bg-error/10"
-                        >
-                          <LogOut className="h-4 w-4" />
-                          Keluar Akun
-                        </button>
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
+              <NavbarUserMenu
+                user={user}
+                displayCartCount={displayCartCount}
+                open={userMenuOpen}
+                onToggle={() => setUserMenuOpen((prev) => !prev)}
+                onClose={() => setUserMenuOpen(false)}
+                onLogout={handleLogout}
+              />
             ) : (
               <div className="flex items-center gap-2">
                 <Link
@@ -458,256 +330,22 @@ export default function Navbar({
         )}
       </header>
 
-      {/* Slide-Over Mini-Cart Drawer */}
       {drawerOpen && (
-        <div
-          onClick={() => setDrawerOpen(false)}
-          className="fixed inset-0 z-50 flex justify-end bg-neutral/50 backdrop-blur-xs"
-        >
-          <aside
-            onClick={(e) => e.stopPropagation()}
-            className="flex h-full w-full max-w-md flex-col bg-base-100 shadow-2xl"
-          >
-            <div className="flex items-center justify-between border-b border-base-200 px-6 py-4">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <ShoppingBag className="h-4.5 w-4.5" />
-                </div>
-                <div>
-                  <h2 className="text-base font-bold text-base-content">
-                    Tas Belanja
-                  </h2>
-                  <p className="text-xs text-base-content/55">
-                    {displayCartCount} item siap di-checkout
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(false)}
-                aria-label="Tutup keranjang"
-                className="btn btn-ghost btn-circle btn-sm"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            {cartItems.length === 0 ? (
-              <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
-                <div className="flex h-20 w-20 items-center justify-center rounded-full bg-base-200 text-base-content/30">
-                  <ShoppingBag className="h-9 w-9" />
-                </div>
-                <div className="space-y-1">
-                  <p className="text-base font-bold">Tas belanja masih kosong</p>
-                  <p className="text-xs leading-relaxed text-base-content/60">
-                    Jelajahi katalog koleksi terbaru kami dan tambahkan item
-                    favorit Anda.
-                  </p>
-                </div>
-                <Link
-                  href="/toko"
-                  onClick={() => setDrawerOpen(false)}
-                  className="btn btn-primary btn-sm rounded-full px-5"
-                >
-                  Lihat Katalog Produk
-                </Link>
-              </div>
-            ) : (
-              <>
-                <div className="flex-1 divide-y divide-base-200 overflow-y-auto px-6">
-                  {cartItems.map((item) => {
-                    const busy = updatingItemId === item.id;
-                    return (
-                      <div key={item.id} className="flex gap-3.5 py-4">
-                        <Link
-                          href={`/toko/${item.slug || item.productId}`}
-                          onClick={() => setDrawerOpen(false)}
-                          className="flex h-20 w-18 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-base-200 bg-base-200/70 p-2"
-                        >
-                          {item.imageUrl ? (
-                            <img
-                              src={item.imageUrl}
-                              alt={item.name}
-                              className="h-full w-full object-contain"
-                            />
-                          ) : (
-                            <Package className="h-6 w-6 text-base-content/25" />
-                          )}
-                        </Link>
-                        <div className="flex min-w-0 flex-1 flex-col justify-between">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <Link
-                                href={`/toko/${item.slug || item.productId}`}
-                                onClick={() => setDrawerOpen(false)}
-                                className="line-clamp-1 text-sm font-semibold hover:text-primary"
-                              >
-                                {item.name}
-                              </Link>
-                              {item.variantName && (
-                                <span className="mt-0.5 inline-block rounded-md bg-base-200 px-2 py-0.5 text-[11px] font-medium text-base-content/70">
-                                  {item.variantName}
-                                </span>
-                              )}
-                            </div>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => handleMiniQtyChange(item.id, 0)}
-                              aria-label="Hapus item"
-                              className="text-base-content/40 transition hover:text-error"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </div>
-
-                          <div className="mt-2 flex items-center justify-between">
-                            <div className="inline-flex items-center rounded-full border border-base-300 bg-base-100 p-0.5">
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() =>
-                                  handleMiniQtyChange(item.id, item.quantity - 1)
-                                }
-                                className="btn btn-ghost btn-circle btn-xs"
-                                aria-label="Kurangi"
-                              >
-                                <Minus className="h-3 w-3" />
-                              </button>
-                              <span className="min-w-7 text-center text-xs font-bold tabular-nums">
-                                {item.quantity}
-                              </span>
-                              <button
-                                type="button"
-                                disabled={busy || item.quantity >= item.stock}
-                                onClick={() =>
-                                  handleMiniQtyChange(item.id, item.quantity + 1)
-                                }
-                                className="btn btn-ghost btn-circle btn-xs"
-                                aria-label="Tambah"
-                              >
-                                <Plus className="h-3 w-3" />
-                              </button>
-                            </div>
-
-                            <span className="text-sm font-bold tabular-nums text-base-content">
-                              {formatCurrency(item.price * item.quantity)}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="space-y-4 border-t border-base-300 bg-base-200/50 p-6">
-                  <div className="space-y-1.5 text-sm">
-                    <div className="flex items-center justify-between text-base-content/65">
-                      <span>Estimasi Ongkir</span>
-                      <span className="font-medium tabular-nums">
-                        {settings.shippingFee === 0
-                          ? "Gratis"
-                          : formatCurrency(settings.shippingFee)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between text-base font-extrabold text-base-content">
-                      <span>Subtotal</span>
-                      <span className="tabular-nums text-primary">
-                        {formatCurrency(miniSubtotal)}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-base-content/55">
-                      Kode voucher &amp; metode pembayaran diatur pada langkah
-                      checkout.
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-2">
-                    <Link
-                      href="/cart"
-                      onClick={() => setDrawerOpen(false)}
-                      className="btn btn-primary btn-block rounded-xl font-semibold shadow-sm"
-                    >
-                      Lanjut ke Checkout
-                      <ArrowRight className="h-4 w-4" />
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => setDrawerOpen(false)}
-                      className="btn btn-ghost btn-sm rounded-xl text-xs font-medium text-base-content/70"
-                    >
-                      Lanjut Belanja
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-          </aside>
-        </div>
+        <MiniCartDrawer
+          cartItems={cartItems}
+          displayCartCount={displayCartCount}
+          shippingFee={settings.shippingFee}
+          updatingItemId={updatingItemId}
+          onClose={() => setDrawerOpen(false)}
+          onQtyChange={handleMiniQtyChange}
+        />
       )}
 
-      {/* Mobile Floating Bottom Navigation Dock */}
-      <nav
-        aria-label="Navigasi bawah mobile"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-base-300/90 bg-base-100/95 px-2 py-1.5 backdrop-blur-md lg:hidden"
-      >
-        <div className="mx-auto grid max-w-md grid-cols-4 gap-1">
-          <Link
-            href="/"
-            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-semibold transition ${
-              pathname === "/"
-                ? "bg-primary/10 text-primary"
-                : "text-base-content/60 hover:text-base-content"
-            }`}
-          >
-            <Home className="h-4.5 w-4.5" />
-            <span>Beranda</span>
-          </Link>
-
-          <Link
-            href="/toko"
-            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-semibold transition ${
-              pathname.startsWith("/toko")
-                ? "bg-primary/10 text-primary"
-                : "text-base-content/60 hover:text-base-content"
-            }`}
-          >
-            <Compass className="h-4.5 w-4.5" />
-            <span>Katalog</span>
-          </Link>
-
-          <Link
-            href={user ? "/cart" : "/login"}
-            className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-semibold transition ${
-              pathname === "/cart"
-                ? "bg-primary/10 text-primary"
-                : "text-base-content/60 hover:text-base-content"
-            }`}
-          >
-            <div className="relative">
-              <ShoppingBag className="h-4.5 w-4.5" />
-              {displayCartCount > 0 && (
-                <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-content tabular-nums">
-                  {displayCartCount}
-                </span>
-              )}
-            </div>
-            <span>Keranjang</span>
-          </Link>
-
-          <Link
-            href={user ? "/profile" : "/login"}
-            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-semibold transition ${
-              pathname.startsWith("/profile") || pathname === "/login"
-                ? "bg-primary/10 text-primary"
-                : "text-base-content/60 hover:text-base-content"
-            }`}
-          >
-            <User className="h-4.5 w-4.5" />
-            <span>{user ? "Akun" : "Masuk"}</span>
-          </Link>
-        </div>
-      </nav>
+      <MobileBottomDock
+        pathname={pathname}
+        isLoggedIn={Boolean(user)}
+        displayCartCount={displayCartCount}
+      />
     </>
   );
 }

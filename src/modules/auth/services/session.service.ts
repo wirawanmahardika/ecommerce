@@ -2,7 +2,7 @@ import { and, eq, gt, isNull } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { db } from "@/src/shared/db";
 import { fail } from "@/src/shared/lib/response";
-import { adminSessions, admins, sessions, users } from "./schema";
+import { adminSessions, admins, sessions, users } from "../schema";
 
 export const SESSION_COOKIE_NAME = "shop_session";
 export const ADMIN_SESSION_COOKIE_NAME = "admin_session";

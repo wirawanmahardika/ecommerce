@@ -1,7 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import { db, type DbExecutor } from "@/src/shared/db";
 import { AppError } from "@/src/shared/lib/response";
-import { formatAddressDisplay } from "./regions";
+import { formatAddressDisplay } from "./regions.config";
 import { userAddresses } from "./schema";
 
 export type UserAddressRecord = typeof userAddresses.$inferSelect;

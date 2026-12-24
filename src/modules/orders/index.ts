@@ -1,27 +1,38 @@
+export type {
+  OrderReturnStatus,
+  OrderReturnType,
+  OrderStatus,
+  PaymentMethod,
+  PaymentStatus,
+} from "./order.contract";
+
+export { createOrder } from "./services/create-order.service";
 export {
-  archiveOrder,
-  assertVerifiedPurchase,
   autoCompleteDeliveredOrders,
+  expireOverdueOrders,
+} from "./services/order-maintenance.service";
+export {
+  submitPaymentProof,
+  validateOrderPayment,
+} from "./services/order-payment.service";
+export {
+  assertVerifiedPurchase,
   canUserAccessPaymentProof,
   canUserAccessReturnEvidence,
-  createOrder,
-  deleteOrder,
-  expireOverdueOrders,
   getOrderAnalytics,
   getOrderDetailForActor,
   listOrders,
+} from "./services/order-query.service";
+export { updateOrderReturnStatus } from "./services/order-return-admin.service";
+export {
   requestOrderReturn,
-  submitPaymentProof,
   submitReturnShipment,
-  updateOrderReturnStatus,
+} from "./services/order-return-customer.service";
+export {
+  archiveOrder,
+  deleteOrder,
   updateOrderStatus,
-  validateOrderPayment,
-  type OrderReturnStatus,
-  type OrderReturnType,
-  type OrderStatus,
-  type PaymentMethod,
-  type PaymentStatus,
-} from "./service";
+} from "./services/order-status.service";
 
 export {
   checkoutSchema,

@@ -1,25 +1,32 @@
+export type {
+  CreateProductInput,
+  ProductImageInput,
+  ProductListFilters,
+  ProductVariantInput,
+  ReservedOrderItem,
+  UpdateProductInput,
+} from "./catalog.contract";
+
+export {
+  getAvailableStockForCart,
+  getCatalogSnapshotsForCart,
+  reserveOrderItemsStock,
+  restoreOrderItemsStock,
+} from "./services/product-inventory.service";
 export {
   createProduct,
   deleteProduct,
-  getAvailableStockForCart,
+  updateProduct,
+  updateProductRating,
+} from "./services/product-mutation.service";
+export {
   getCatalogAnalytics,
-  getCatalogSnapshotsForCart,
   getProductById,
   getProductByIdOrSlug,
   getProductBySlug,
   getProductsByIdsForWishlist,
   listProducts,
-  reserveOrderItemsStock,
-  restoreOrderItemsStock,
-  updateProduct,
-  updateProductRating,
-  type CreateProductInput,
-  type ProductImageInput,
-  type ProductListFilters,
-  type ProductVariantInput,
-  type ReservedOrderItem,
-  type UpdateProductInput,
-} from "./product.service";
+} from "./services/product-query.service";
 
 export {
   createCategory,

@@ -1,6 +1,7 @@
 # Project Rules — TokoSedia E-Commerce
 
 ## Architecture: Modular Monolith + Feature-Based
+- Detailed strict taxonomy, forbidden file names, 400-line file size limit, and dependency rules are defined in [`.agents/rules/modular-monolith.md`](.agents/rules/modular-monolith.md). Follow those rules whenever creating, refactoring, or reviewing files inside `src/modules/` and `app/`.
 - `app/` is a **thin routing shell** (Next.js App Router pages and `app/api/**/route.ts`). Keep API handlers thin: auth check, Zod validation, module service call, response formatting.
 - Business domains live in `src/modules/<module>/` with uniform anatomy:
   - `schema.ts`: Drizzle tables owned exclusively by this module.
@@ -27,6 +28,10 @@
 | `src/modules/reviews` | `product_reviews` | `listProductReviews`, `upsertVerifiedReview` |
 | `src/modules/settings` | `store_settings` | `getStoreSettings`, `getStoreShippingFee`, `getStoreShippingConfig`, `getStorePaymentExpiryHours`, `getStoreOrderPolicies`, `updateStoreSettings` |
 | `src/modules/notifications` | `notifications` | `createNotification`, `listNotificationsForUser`, `listNotificationsForAdmin`, `markNotificationRead`, `markAllNotificationsRead`, `sendTransactionalEmail` |
+| `src/modules/whatsapp` | `whatsapp_auth_state`, `whatsapp_otps` | `connectWhatsApp`, `disconnectWhatsApp`, `getWhatsAppStatus`, `hasSavedWhatsAppSession`, `sendWhatsAppMessage`, `requestWhatsAppOtp`, `verifyWhatsAppOtp`, `cleanupExpiredWhatsAppOtps` |
+| `src/modules/media` | `uploaded_files` | `uploadMedia`, `assertOwnedUploadUrl` |
+| `src/modules/audit` | `admin_audit_logs` | `recordAdminAuditLog`, `listAdminAuditLogs` |
+| `src/modules/rate-limit` | `rate_limits` | `checkRateLimits`, `cleanupExpiredRateLimits`, `getClientIp` |
 | `src/modules/admin-analytics` | *(read-only composition)* | `getAdminDashboardStats` |
 
 ## Runtime & Next.js 16 Conventions

@@ -4,4 +4,4 @@ export {
   INDONESIA_PROVINCES,
   INDONESIA_REGIONS,
   type ProvinceOption,
-} from "./regions";
+} from "./regions.config";

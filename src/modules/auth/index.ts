@@ -13,29 +13,33 @@ export {
   verifyAdminSessionToken,
   verifySessionToken,
   type SessionUser,
-} from "./session";
+} from "./services/session.service";
 
 export {
-  assertUserWhatsAppVerified,
-  assertWhatsAppNumberAvailable,
+  requestEmailVerification,
+  requestPasswordReset,
+  resetUserPassword,
+  verifyUserEmail,
+} from "./services/account-recovery.service";
+export {
   authenticateAdmin,
   authenticateUser,
   changeUserPassword,
   cleanupExpiredSessionsAndTokens,
+  getAdminProfileById,
+  registerUser,
+} from "./services/credentials.service";
+export {
+  assertUserWhatsAppVerified,
+  assertWhatsAppNumberAvailable,
   countUsers,
   deleteCustomer,
-  getAdminProfileById,
   getUserProfileById,
   getUserPublicProfilesMap,
   listCustomers,
   markUserWhatsAppVerified,
-  registerUser,
-  requestEmailVerification,
-  requestPasswordReset,
-  resetUserPassword,
   updateUserProfile,
-  verifyUserEmail,
-} from "./service";
+} from "./services/user-profile.service";
 
 export {
   changePasswordSchema,
